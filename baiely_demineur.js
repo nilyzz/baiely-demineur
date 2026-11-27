@@ -93,7 +93,6 @@
         const STORAGE_KEYS = {
             game: 'baiely_mines_aaa_v1',
             classicDifficulty: 'baiely_classic_difficulty_v1',
-            logicalMode: 'baiely_logical_mode_v1',
             settings: 'baiely_settings_v1'
         };
 
@@ -108,6 +107,7 @@
         function removeStorage(key) {
             try { window.localStorage.removeItem(key); } catch (error) {}
         }
+        removeStorage('baiely_logical_mode_v1');
 
         const DEFAULT_KEY_BINDINGS = { reveal: ['Enter', 'Space'], flag: ['f'], restart: ['r'] };
         const DEFAULT_MOUSE_BINDINGS = { reveal: 0, flag: 2, restart: 1 };
@@ -231,7 +231,6 @@
         let currentMode = 'classic';
         let classicDifficulty = readStorage(STORAGE_KEYS.classicDifficulty) || 'logic';
         let classicGridChosen = false;
-        let logicalModeEnabled = readStorage(STORAGE_KEYS.logicalMode) === 'true';
         let boardCols = 12;
         let boardRows = 10;
         let mineCount = 15;
@@ -253,7 +252,6 @@
         let timeElapsed = 0;
         let gameTimerPaused = false;
         let flagsLeft = 0;
-        let flagMode = false;
         let userSettings = loadUserSettings();
         let audioEnabled = userSettings.audioEnabled;
         let audioVolume = userSettings.volume;
@@ -546,7 +544,7 @@
             exit.updateScreen?.();
         }
 
-        function transitionToScreen(targetId, updateScreen) {
+        function transitionToScreen(targetId, updateScreen, options = {}) {
             finishPendingScreenExit();
             const currentScreen = APP_SCREEN_IDS
                 .map(id => document.getElementById(id))
@@ -585,23 +583,35 @@
             currentScreen.inert = true;
             currentScreen.setAttribute('aria-hidden', 'true');
             currentScreen.classList.add('screen-transition-exit');
+            if (options.exitDuration) currentScreen.style.animationDuration = options.exitDuration + 'ms';
             pendingScreenExit = exit;
 
             exit.onAnimationEnd = event => {
                 if (event.target === currentScreen && event.animationName === 'screen-exit') finishPendingScreenExit();
             };
             currentScreen.addEventListener('animationend', exit.onAnimationEnd);
-            exit.timer = setTimeout(finishPendingScreenExit, 160);
+            options.onExitStart?.();
+            exit.timer = setTimeout(finishPendingScreenExit, Math.max(160, (options.exitDuration || 120) + 40));
         }
 
         function handleLogoClick() {
             if (gameState.username) returnToMenu();
         }
 
+        function setGameHeaderCollapsed(collapsed) {
+            const appHeader = document.getElementById('appHeader');
+            document.body.classList.toggle('game-active', collapsed);
+            appHeader.inert = collapsed;
+            if (collapsed) appHeader.setAttribute('aria-hidden', 'true');
+            else appHeader.removeAttribute('aria-hidden');
+        }
+
         function showUsernameScreen() {
             cancelRankTransition();
             transitionToScreen('screenUsername', () => {
-                document.getElementById('appHeader').classList.add('hidden');
+                const appHeader = document.getElementById('appHeader');
+                setGameHeaderCollapsed(false);
+                appHeader.classList.add('hidden');
                 closeAllModals();
                 document.body.classList.remove('appearance-active', 'stats-active', 'settings-active', 'page-active');
                 pageReturnScreenId = null;
@@ -618,8 +628,11 @@
 
         function showMenuScreen() {
             cancelRankTransition();
+            const returningFromGame = !document.getElementById('screenGame').classList.contains('hidden');
             transitionToScreen('screenMenu', () => {
-                document.getElementById('appHeader').classList.remove('hidden');
+                const appHeader = document.getElementById('appHeader');
+                setGameHeaderCollapsed(false);
+                appHeader.classList.remove('hidden');
                 closeAllModals();
                 document.body.classList.remove('appearance-active', 'stats-active', 'settings-active', 'page-active');
                 pageReturnScreenId = null;
@@ -634,13 +647,19 @@
                 document.getElementById('displayUsername').textContent = gameState.username;
                 updateHeaderDisplay();
                 document.getElementById('classicModeButton')?.focus({ preventScroll: true });
-            });
+            }, returningFromGame ? {
+                exitDuration: 220,
+                onExitStart: () => setGameHeaderCollapsed(false)
+            } : undefined);
         }
 
         function showGameScreen() {
             animateNextBoardRefresh = !document.getElementById('screenGame').classList.contains('hidden');
+            const enteringFromMenu = !document.getElementById('screenMenu').classList.contains('hidden');
             transitionToScreen('screenGame', () => {
-                document.getElementById('appHeader').classList.remove('hidden');
+                const appHeader = document.getElementById('appHeader');
+                appHeader.classList.remove('hidden');
+                setGameHeaderCollapsed(true);
                 closeAllModals();
                 document.body.classList.remove('appearance-active', 'stats-active', 'settings-active', 'page-active');
                 pageReturnScreenId = null;
@@ -654,7 +673,6 @@
                 document.getElementById('screenGame').classList.toggle('grid-selection-active', choosingClassicGrid);
                 document.getElementById('changeClassicGridButton').classList.toggle('hidden',
                     !(currentMode === 'classic' && classicGridChosen) && currentMode !== 'custom');
-                updateLogicalModeButton();
                 document.getElementById('playerBadge').classList.remove('hidden');
                 document.getElementById('logoutHeaderButton').classList.remove('hidden');
                 if (!gameState.hasSeenTutorial && !choosingClassicGrid) openModal('helpModal');
@@ -667,7 +685,10 @@
                         document.getElementById(rovingCellId)?.focus({ preventScroll: true });
                     }
                 });
-            });
+            }, enteringFromMenu ? {
+                exitDuration: 220,
+                onExitStart: () => setGameHeaderCollapsed(true)
+            } : undefined);
         }
 
         function closeAllModals() {
@@ -760,11 +781,11 @@
             const gameHud = document.getElementById('gameHud');
             const gameRankInfo = document.getElementById('gameRankInfo');
             const gameStats = gameHud.children[1];
-            const gameOnlyControls = Array.from(gameHud.querySelectorAll(':scope > div:nth-child(3) > button:not(#helpButton):not(.hidden)'));
+            const gameOnlyControls = Array.from(gameHud.querySelectorAll(':scope > div:nth-child(3) > button:not(#helpButton):not(#gameMenuButton):not(.hidden)'));
             const boardWrapper = document.getElementById('boardWrapper');
             const generationStatus = document.getElementById('logicGenerationStatus');
             const choices = document.getElementById('classicGridSelection');
-            const lossRestartButton = document.getElementById('lossRestartButton');
+            const endGamePanel = document.getElementById('endGamePanel');
             const wasPlayingOnBoard = !gameScreen.classList.contains('hidden') &&
                 !gameScreen.classList.contains('grid-selection-active') &&
                 !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -777,7 +798,8 @@
                 document.getElementById('minesCountDisplay').textContent = '';
                 document.getElementById('timerDisplay').textContent = '';
                 gameHud.classList.remove('game-ended', 'game-lost', 'game-won');
-                lossRestartButton.classList.add('hidden');
+                document.getElementById('gameBrandIcon').className = 'fa-solid fa-bomb';
+                endGamePanel.classList.add('hidden');
                 showGameScreen();
 
                 if (animate) {
@@ -799,7 +821,7 @@
                 gameRankInfo,
                 gameStats,
                 ...gameOnlyControls,
-                ...(lossRestartButton.classList.contains('hidden') ? [] : [lossRestartButton]),
+                ...(endGamePanel.classList.contains('hidden') ? [] : [endGamePanel]),
                 boardWrapper,
                 generationStatus
             ], () => enterSelection(true));
@@ -817,31 +839,6 @@
                 return;
             }
             startGameMode('classic', difficulty);
-        }
-
-        function toggleLogicalMode() {
-            if (currentMode !== 'classic' || gameStarted || isGeneratingBoard) return;
-            logicalModeEnabled = !logicalModeEnabled;
-            writeStorage(STORAGE_KEYS.logicalMode, String(logicalModeEnabled));
-            updateLogicalModeButton();
-        }
-
-        function updateLogicalModeButton() {
-            const button = document.getElementById('logicalModeToggle');
-            if (!button) return;
-            button.classList.toggle('hidden', currentMode !== 'classic');
-            button.disabled = currentMode !== 'classic' || gameStarted || isGeneratingBoard;
-            button.classList.toggle('opacity-40', button.disabled);
-            button.classList.toggle('cursor-not-allowed', button.disabled);
-            document.getElementById('gameHud').classList.toggle('logical-mode-active', logicalModeEnabled && currentMode === 'classic');
-            const action = logicalModeEnabled ? 'Désactiver' : 'Activer';
-            button.title = `${action} le mode logique`;
-            button.setAttribute('aria-label', `${action} le mode logique`);
-            button.setAttribute('aria-pressed', String(logicalModeEnabled));
-            button.classList.toggle('text-slate-300', !logicalModeEnabled);
-            button.classList.toggle('text-cyan-300', logicalModeEnabled);
-            button.classList.toggle('border-cyan-400', logicalModeEnabled);
-            button.classList.toggle('bg-cyan-500/10', logicalModeEnabled);
         }
 
         function startGameMode(mode, difficulty = null) {
@@ -884,7 +881,7 @@
             mineCount = 20;
             timeLimitSec = 180;
             document.getElementById('gameModeTitle').textContent = 'Défi du jour';
-            document.getElementById('gameRankInfo').textContent = 'Même grille pour tous · commence dans la zone centrale';
+            document.getElementById('gameRankInfo').textContent = 'Commence sur la case centrale éclairée';
             showGameScreen();
             initNewGame();
         }
@@ -898,7 +895,8 @@
             mineCount = rank.mines;
             timeLimitSec = rank.timeLimit;
             document.getElementById('gameModeTitle').textContent = `Classé · ${rank.name}`;
-            const rankInfo = `${rank.cols}×${rank.rows} · ${rank.mines} mines · ${rank.timeLimit}s max · nouvelle grille à chaque partie · premier clic sûr · sans devinette · défaite sans recul`;
+            const targetTime = `${Math.floor(rank.timeLimit / 60)}:${String(rank.timeLimit % 60).padStart(2, '0')}`;
+            const rankInfo = `${rank.cols}×${rank.rows} · ${rank.mines} mines · ${targetTime} max`;
             const rankInfoElement = document.getElementById('gameRankInfo');
             rankInfoElement.dataset.matchInfo = rankInfo;
             rankInfoElement.textContent = rankInfo;
@@ -953,19 +951,13 @@
             gameWon = false;
             gameStarted = false;
             timeElapsed = 0;
-            flagMode = false;
             document.getElementById('boardWrapper').classList.remove('mine-impact');
             document.getElementById('gameHud').classList.remove('game-ended', 'game-lost', 'game-won');
-            document.getElementById('lossRestartButton').classList.add('hidden');
-            document.getElementById('lossCause').classList.remove('hidden');
+            document.getElementById('gameBrandIcon').className = 'fa-solid fa-bomb';
+            document.getElementById('endGamePanel').classList.add('hidden');
             cancelRankTransition();
             document.getElementById('winCelebration').replaceChildren();
             document.getElementById('logicGenerationStatus').classList.add('hidden');
-            const flagButton = document.getElementById('flagModeBtn');
-            flagButton.classList.remove('border-amber-500', 'bg-amber-500/10');
-            flagButton.setAttribute('aria-pressed', 'false');
-            flagButton.setAttribute('aria-label', 'Activer le mode drapeau');
-            flagButton.title = 'Activer le mode drapeau';
             flagsLeft = mineCount;
             document.getElementById('timerDisplay').textContent = "000";
             document.getElementById('minesCountDisplay').textContent = String(flagsLeft).padStart(2, '0');
@@ -986,7 +978,7 @@
                 const hudElements = [
                     document.getElementById('gameRankInfo'),
                     gameHud.children[1],
-                    ...Array.from(gameHud.querySelectorAll(':scope > div:nth-child(3) > button:not(#helpButton):not(.hidden)'))
+                    ...Array.from(gameHud.querySelectorAll(':scope > div:nth-child(3) > button:not(#helpButton):not(#gameMenuButton):not(.hidden)'))
                 ];
                 hudElements.forEach(element => element.classList.remove('grid-view-enter'));
                 void boardWrapper.offsetWidth;
@@ -1009,7 +1001,6 @@
                 }
             }
             if (!activeModalId) document.getElementById(rovingCellId)?.focus({ preventScroll: true });
-            updateLogicalModeButton();
         }
 
         function adjustTileSize() {
@@ -1176,7 +1167,6 @@
             const fixedCenterStart = currentMode === 'daily';
             const safeR = fixedCenterStart ? boardCenter.r : firstR;
             const safeC = fixedCenterStart ? boardCenter.c : firstC;
-            const useLogic = currentMode === 'ranked' || (logicalModeEnabled && currentMode === 'classic');
             let attempt = 0;
             while (generationId === boardGenerationId) {
                 attempt++;
@@ -1205,10 +1195,10 @@
                 }
                 const solverStartR = fixedCenterStart ? safeR : firstR;
                 const solverStartC = fixedCenterStart ? safeC : firstC;
-                if (!useLogic || isBoardLogicallySolvable(solverStartR, solverStartC)) return true;
+                if (isBoardLogicallySolvable(solverStartR, solverStartC)) return true;
                 if (attempt % 5 === 0) {
                     const status = document.getElementById('logicGenerationStatus');
-                    status.querySelector('span').textContent = `Préparation de la grille sans devinette… (${attempt} essais)`;
+                    status.querySelector('span').textContent = `Recherche d’une grille résoluble sans deviner… (${attempt} essais)`;
                 }
                 await new Promise(resolve => setTimeout(resolve, 0));
             }
@@ -1234,7 +1224,6 @@
             if (timerInterval || gameOver) return;
             gameStarted = true;
             timerStartedAt = performance.now() - timeElapsed * 1000;
-            updateLogicalModeButton();
             timerInterval = setInterval(updateGameTimer, 250);
             updateGameTimer();
         }
@@ -1288,7 +1277,7 @@
                     const cellEl = document.getElementById(`cell-${r}-${c}`);
                     const classes = ['tile', cellData.revealed ? 'tile-revealed' : 'tile-hidden'];
                     if (currentMode === 'daily' && !gameStarted && !cellData.revealed &&
-                        Math.abs(r - Math.floor(boardRows / 2)) <= 1 && Math.abs(c - Math.floor(boardCols / 2)) <= 1) {
+                        r === Math.floor(boardRows / 2) && c === Math.floor(boardCols / 2)) {
                         classes.push('daily-safe-start');
                     }
                     if (cellData.justRevealed) {
@@ -1356,7 +1345,7 @@
             };
             const coordinates = (cell) => [Number(cell.dataset.row), Number(cell.dataset.col)];
             const revealHeldCell = (event) => {
-                if (!holdRevealEnabled || !gameStarted || gameOver || isGeneratingBoard || flagMode || activeModalId ||
+                if (!holdRevealEnabled || !gameStarted || gameOver || isGeneratingBoard || activeModalId ||
                     document.getElementById('screenGame').classList.contains('hidden') ||
                     (event.pointerType && event.pointerType !== 'mouse' && event.pointerType !== 'pen') ||
                     (heldRevealPointerId === null && heldRevealKeys.size === 0)) return;
@@ -1422,7 +1411,7 @@
                 const [r, c] = coordinates(cell);
                 const data = board[r]?.[c];
                 if (action === 'reveal' && holdRevealEnabled && gameStarted && !gameOver &&
-                    !isGeneratingBoard && !flagMode && data && !data.revealed && !data.flagged) {
+                    !isGeneratingBoard && data && !data.revealed && !data.flagged) {
                     heldRevealPointerId = event.pointerId;
                     lastHoldRevealCellId = cell.id;
                 }
@@ -1571,8 +1560,8 @@
         async function handleCellClick(r, c) {
             if (gameOver || isGeneratingBoard) return;
             if (currentMode === 'daily' && !gameStarted &&
-                (Math.abs(r - Math.floor(boardRows / 2)) > 1 || Math.abs(c - Math.floor(boardCols / 2)) > 1)) {
-                document.getElementById('gameRankInfo').textContent = 'Défi commun : commence dans la zone centrale lumineuse';
+                (r !== Math.floor(boardRows / 2) || c !== Math.floor(boardCols / 2))) {
+                document.getElementById('gameRankInfo').textContent = 'Commence sur la case centrale éclairée';
                 return;
             }
             const cell = board[r][c];
@@ -1585,11 +1574,6 @@
 
             if (cell.flagged) return;
 
-            if (flagMode) {
-                handleCellRightClick(r, c);
-                return;
-            }
-
             if (!gameStarted) {
                 if (currentMode === 'ranked') {
                     const rankInfo = document.getElementById('gameRankInfo').dataset.matchInfo;
@@ -1598,18 +1582,12 @@
                 isGeneratingBoard = true;
                 const generationId = ++boardGenerationId;
                 const status = document.getElementById('logicGenerationStatus');
-                if (currentMode === 'ranked' || (logicalModeEnabled && currentMode === 'classic')) {
-                    status.querySelector('span').textContent = currentMode === 'ranked'
-                        ? 'Recherche d’une grille résoluble sans devinette…'
-                        : 'Recherche d’une grille sans devinette…';
-                    status.classList.remove('hidden');
-                }
-                updateLogicalModeButton();
+                status.querySelector('span').textContent = 'Recherche d’une grille résoluble sans deviner…';
+                status.classList.remove('hidden');
                 const generated = await placeMines(r, c, generationId);
                 if (generationId !== boardGenerationId) return;
                 isGeneratingBoard = false;
                 status.classList.add('hidden');
-                updateLogicalModeButton();
                 if (!generated) return;
                 startTimer();
             }
@@ -1747,21 +1725,6 @@
             };
         }
 
-        function toggleFlagMode() {
-            if (gameOver) return;
-            flagMode = !flagMode;
-            const btn = document.getElementById('flagModeBtn');
-            btn.setAttribute('aria-pressed', String(flagMode));
-            const actionLabel = flagMode ? 'Désactiver le mode drapeau' : 'Activer le mode drapeau';
-            btn.setAttribute('aria-label', actionLabel);
-            btn.title = actionLabel;
-            if (flagMode) {
-                btn.classList.add('border-amber-500', 'bg-amber-500/10');
-            } else {
-                btn.classList.remove('border-amber-500', 'bg-amber-500/10');
-            }
-        }
-
         function checkWinCondition() {
             let won = true;
             for (let r = 0; r < boardRows; r++) {
@@ -1823,19 +1786,16 @@
 
         function showEndGameBanner(won, titleMsg, rankChange = null) {
             const gameHud = document.getElementById('gameHud');
-            const lossRestartButton = document.getElementById('lossRestartButton');
+            const endGamePanel = document.getElementById('endGamePanel');
             closeAllModals();
             if (!won) playMineImpact();
 
             gameHud.classList.remove('game-lost', 'game-won');
             gameHud.classList.add('game-ended', won ? 'game-won' : 'game-lost');
-            const lossCause = document.getElementById('lossCause');
-            lossCause.classList.remove('hidden');
-            lossCause.textContent = won && rankChange ? 'Promotion de rang' : titleMsg || (won ? 'Victoire !' : 'Partie terminée');
-            document.getElementById('lossActionLabel').textContent = won ? 'REJOUER LA PARTIE' : 'RECOMMENCER LA PARTIE';
-            document.getElementById('lossFinalTime').textContent = `${timeElapsed} s`;
-            lossRestartButton.classList.remove('hidden');
-            lossRestartButton.focus({ preventScroll: true });
+            document.getElementById('endGameResultTitle').textContent = won && rankChange ? 'Promotion de rang' : titleMsg || (won ? 'Victoire !' : 'Partie terminée');
+            document.getElementById('endGameResultTime').textContent = `${timeElapsed} s`;
+            document.getElementById('gameBrandIcon').className = `fa-solid ${won ? 'fa-trophy' : 'fa-bomb'}`;
+            endGamePanel.classList.remove('hidden');
             if (won && rankChange) startRankTransition(rankChange);
             else if (won) celebrateWin();
         }
@@ -2527,7 +2487,7 @@
         function renderSettingsKeyboard() {
             const keyboard = document.getElementById('settingsVirtualKeyboard');
             if (!keyboard || !keyBindings) return;
-            const keycaps = [...keyboard.querySelectorAll('.settings-keyboard-row:not(.settings-keyboard-extra) .settings-virtual-key')];
+            const keycaps = [...keyboard.querySelectorAll('.settings-keyboard-row .settings-virtual-key')];
             const actionLabels = {
                 reveal: 'révéler',
                 flag: 'poser un drapeau',
@@ -2544,28 +2504,16 @@
                 keycap.dataset.altgrKey,
                 keycap.dataset.controlCode ? 'Code:' + keycap.dataset.controlCode : null
             ].filter(Boolean).map(normalizeControlKey);
-            const knownKeys = new Set();
             keycaps.forEach(keycap => {
-                getKeyValues(keycap).forEach(key => knownKeys.add(key));
                 keycap.classList.remove('is-reveal', 'is-flag', 'is-restart', 'is-multi');
                 keycap.style.removeProperty('background');
                 keycap.removeAttribute('title');
+                const enterPath = keycap.querySelector('.settings-enter-key-shape path');
+                if (enterPath) enterPath.style.removeProperty('fill');
+                const enterGradient = keycap.querySelector('.settings-enter-key-shape linearGradient');
+                if (enterGradient) enterGradient.replaceChildren();
             });
 
-            const extraRow = document.getElementById('settingsKeyboardExtraKeys');
-            const extraKeycaps = [];
-            for (const action of Object.keys(actionLabels)) {
-                for (const key of keyBindings[action]) {
-                    if (!knownKeys.has(key)) {
-                        const extraKeycap = document.createElement('span');
-                        extraKeycap.className = 'settings-virtual-key is-' + action;
-                        extraKeycap.dataset.controlKey = key;
-                        extraKeycap.textContent = formatControlKey(key);
-                        extraKeycap.title = formatControlKey(key) + ' : ' + actionLabels[action];
-                        extraKeycaps.push(extraKeycap);
-                    }
-                }
-            }
             keycaps.forEach(keycap => {
                 const values = getKeyValues(keycap);
                 const roles = Object.keys(actionLabels).filter(action =>
@@ -2576,21 +2524,35 @@
                     keycap.title = actionLabels[roles[0]];
                 } else if (roles.length > 1) {
                     keycap.classList.add('is-multi');
-                    const colorStops = roles.map((action, index) => {
-                        const start = Math.round(index / roles.length * 100);
-                        const end = Math.round((index + 1) / roles.length * 100);
-                        return actionColors[action] + ' ' + start + '% ' + end + '%';
-                    });
-                    keycap.style.background = 'linear-gradient(135deg, ' + colorStops.join(', ') + ')';
+                    const enterPath = keycap.querySelector('.settings-enter-key-shape path');
+                    const enterGradient = keycap.querySelector('.settings-enter-key-shape linearGradient');
+                    if (enterPath && enterGradient && window.matchMedia('(min-width: 721px)').matches) {
+                        const svgNamespace = 'http://www.w3.org/2000/svg';
+                        roles.forEach((action, index) => {
+                            const start = Math.round(index / roles.length * 100);
+                            const end = Math.round((index + 1) / roles.length * 100);
+                            [start, end].forEach(offset => {
+                                const stop = document.createElementNS(svgNamespace, 'stop');
+                                stop.setAttribute('offset', offset + '%');
+                                stop.style.stopColor = actionColors[action];
+                                enterGradient.append(stop);
+                            });
+                        });
+                        enterPath.style.fill = 'url(#settingsEnterMultiGradient)';
+                    } else {
+                        const colorStops = roles.map((action, index) => {
+                            const start = Math.round(index / roles.length * 100);
+                            const end = Math.round((index + 1) / roles.length * 100);
+                            return actionColors[action] + ' ' + start + '% ' + end + '%';
+                        });
+                        keycap.style.background = 'linear-gradient(135deg, ' + colorStops.join(', ') + ')';
+                    }
                     keycap.title = roles.map(action => actionLabels[action]).join(' · ');
                 }
             });
-            if (extraRow) {
-                extraRow.replaceChildren(...extraKeycaps);
-                extraRow.hidden = extraKeycaps.length === 0;
-            }
             keyboard.setAttribute('aria-label',
-                'Clavier AZERTY. ' + keyBindings.reveal.map(formatControlKey).join(' et ') + ' pour révéler, ' +
+                'Clavier AZERTY avec les touches Tab, Verr Maj, Entrée, Ctrl, Alt, AltGr, Maj et Effacer. ' +
+                keyBindings.reveal.map(formatControlKey).join(' et ') + ' pour révéler, ' +
                 keyBindings.flag.map(formatControlKey).join(' et ') + ' pour poser un drapeau, ' +
                 keyBindings.restart.map(formatControlKey).join(' et ') + ' pour recommencer.'
             );
@@ -2615,26 +2577,15 @@
                     item.dataset.altgrKey,
                     item.dataset.controlCode ? 'Code:' + item.dataset.controlCode : null
                 ].filter(Boolean).map(normalizeControlKey).includes(key));
-            let pressedKeycap = keycap;
-            if (!pressedKeycap) {
-                const extraRow = document.getElementById('settingsKeyboardExtraKeys');
-                if (!extraRow) return;
-                pressedKeycap = document.createElement('span');
-                pressedKeycap.className = 'settings-virtual-key';
-                pressedKeycap.dataset.controlKey = key || event.key;
-                pressedKeycap.dataset.transientPress = 'true';
-                pressedKeycap.textContent = formatPressedKey(event, key);
-                extraRow.append(pressedKeycap);
-                extraRow.hidden = false;
-            }
-            heldSettingsVirtualKeys.set(pressId, pressedKeycap);
-            pressedKeycap.classList.add('is-held');
-            clearTimeout(pressedKeycap._pressAnimationTimer);
-            pressedKeycap.classList.remove('is-pressed');
-            void pressedKeycap.offsetWidth;
-            pressedKeycap.classList.add('is-pressed');
-            pressedKeycap._pressAnimationTimer = setTimeout(() => {
-                pressedKeycap.classList.remove('is-pressed');
+            if (!keycap) return;
+            heldSettingsVirtualKeys.set(pressId, keycap);
+            keycap.classList.add('is-held');
+            clearTimeout(keycap._pressAnimationTimer);
+            keycap.classList.remove('is-pressed');
+            void keycap.offsetWidth;
+            keycap.classList.add('is-pressed');
+            keycap._pressAnimationTimer = setTimeout(() => {
+                keycap.classList.remove('is-pressed');
             }, 420);
         }
 
@@ -2649,39 +2600,14 @@
             heldSettingsVirtualKeys.delete(pressId);
             clearTimeout(keycap._pressAnimationTimer);
             keycap.classList.remove('is-held', 'is-pressed');
-            if (keycap.dataset.transientPress === 'true') {
-                keycap.remove();
-                const extraRow = document.getElementById('settingsKeyboardExtraKeys');
-                if (extraRow && !extraRow.children.length) extraRow.hidden = true;
-            }
         }
 
         function clearHeldSettingsVirtualKeys() {
             for (const [pressId, keycap] of heldSettingsVirtualKeys) {
                 clearTimeout(keycap._pressAnimationTimer);
                 keycap.classList.remove('is-held', 'is-pressed');
-                if (keycap.dataset.transientPress === 'true') keycap.remove();
                 heldSettingsVirtualKeys.delete(pressId);
             }
-            const extraRow = document.getElementById('settingsKeyboardExtraKeys');
-            if (extraRow && !extraRow.children.length) extraRow.hidden = true;
-        }
-
-        function formatPressedKey(event, key) {
-            const labels = {
-                ArrowUp: '↑',
-                ArrowDown: '↓',
-                ArrowLeft: '←',
-                ArrowRight: '→',
-                Shift: 'Maj',
-                Control: 'Ctrl',
-                Alt: 'Alt',
-                AltGraph: 'AltGr',
-                Tab: 'Tab',
-                Escape: 'Échap',
-                Backspace: '⌫'
-            };
-            return labels[event.key] || formatControlKey(key || event.key);
         }
 
         function animateSettingsVirtualMouseButton(event) {
@@ -2921,6 +2847,11 @@
             const keyWasCaptured = captureControlKey(event);
             animateSettingsVirtualKey(event);
             if (keyWasCaptured) return;
+            const settingsScreen = document.getElementById('screenSettings');
+            if (settingsScreen && !settingsScreen.classList.contains('hidden') && event.key !== 'Escape') {
+                event.preventDefault();
+                return;
+            }
             const gameScreen = document.getElementById('screenGame');
             const target = event.target instanceof Element ? event.target : null;
             if (!event.defaultPrevented && !activeModalId && !gameScreen.classList.contains('hidden') &&

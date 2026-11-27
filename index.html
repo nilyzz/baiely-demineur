@@ -205,13 +205,19 @@
             <!-- Game HUD -->
             <div id="gameHud" class="w-full max-w-3xl cyber-panel p-4 rounded-2xl mb-4 flex items-center justify-between gap-4 shadow-2xl">
                 <div class="flex items-center gap-3">
-                    <button type="button" onclick="returnToMenu()" onmouseenter="playHoverSound()" class="w-10 h-10 rounded-xl bg-slate-900/80 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white transition hover:border-cyan-400" title="Retour au menu" aria-label="Retour au menu">
-                        <i class="fa-solid fa-house" aria-hidden="true"></i>
-                    </button>
+                    <span class="game-brand-mark" aria-hidden="true"><i id="gameBrandIcon" class="fa-solid fa-bomb"></i></span>
                     <div>
                         <span id="gameModeTitle" class="text-[10px] font-orbitron font-bold text-cyan-400 uppercase tracking-widest">Mode Classique</span>
                         <div class="flex items-center gap-2 min-w-0">
                             <div id="gameRankInfo" class="text-xs font-bold text-white">Grille Standard</div>
+                        </div>
+                        <div id="endGamePanel" class="endgame-panel hidden" role="group" aria-label="Résultat de la partie">
+                            <div class="endgame-result-main" aria-live="polite">
+                                <span class="endgame-result-copy">
+                                    <strong id="endGameResultTitle">Partie terminée</strong>
+                                    <small id="endGameResultTime" class="endgame-result-time">0 s</small>
+                                </span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -229,28 +235,17 @@
                 </div>
 
                 <div class="flex items-center gap-2">
-                    <button id="logicalModeToggle" type="button" onclick="toggleLogicalMode()" onmouseenter="playHoverSound()" aria-pressed="false" class="w-10 h-10 rounded-xl bg-slate-900/80 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-cyan-400 transition" title="Activer le mode logique" aria-label="Activer le mode logique"><i class="fa-solid fa-brain" aria-hidden="true"></i></button>
-                    <button id="changeClassicGridButton" type="button" onclick="showClassicGridSelection()" onmouseenter="playHoverSound()" class="hidden" title="Changer de grille" aria-label="Changer de grille"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i></button>
-                    <button id="flagModeBtn" type="button" onclick="toggleFlagMode()" onmouseenter="playHoverSound()" title="Activer le mode drapeau" aria-label="Activer le mode drapeau" aria-pressed="false" class="w-10 h-10 rounded-xl bg-slate-900/80 flex items-center justify-center border border-slate-700 transition">
-                        <i class="fa-solid fa-flag text-slate-400"></i>
-                    </button>
-                    <button type="button" onclick="restartGame()" onmouseenter="playHoverSound()" class="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/40 flex items-center justify-center text-cyan-400 hover:bg-cyan-500/20 transition" title="Recommencer" aria-label="Recommencer la partie">
+                    <button id="gameRestartButton" type="button" onclick="restartGame()" onmouseenter="playHoverSound()" class="w-10 h-10 rounded-xl bg-cyan-500/10 border flex items-center justify-center text-cyan-400 hover:bg-cyan-500/20 transition" title="Recommencer" aria-label="Recommencer la partie">
                         <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
                     </button>
+                    <button id="changeClassicGridButton" type="button" onclick="showClassicGridSelection()" onmouseenter="playHoverSound()" class="hidden" title="Changer de grille" aria-label="Changer de grille"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i></button>
                     <button id="helpButton" type="button" onclick="openModal('helpModal')" class="w-10 h-10 rounded-xl bg-slate-900/80 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-cyan-400 transition" title="Règles et commandes" aria-label="Règles et commandes">
                         <i class="fa-solid fa-circle-question" aria-hidden="true"></i>
                     </button>
+                    <button id="gameMenuButton" type="button" onclick="returnToMenu()" onmouseenter="playHoverSound()" title="Retour au menu principal" aria-label="Retour au menu principal">
+                        <i class="fa-solid fa-house" aria-hidden="true"></i>
+                    </button>
                 </div>
-                <button id="lossRestartButton" type="button" onclick="restartGame()" class="loss-restart-button hidden">
-                    <span class="loss-action-main">
-                        <span class="loss-action-icon"><i class="fa-solid fa-rotate-right"></i></span>
-                        <span class="loss-action-copy">
-                            <small id="lossCause">Partie terminée</small>
-                            <strong id="lossActionLabel">RECOMMENCER LA PARTIE</strong>
-                        </span>
-                    </span>
-                    <span id="lossFinalTime" class="loss-final-time">0 s</span>
-                </button>
             </div>
 
             <section id="classicGridSelection" class="cyber-panel w-full max-w-2xl p-5 rounded-2xl flex flex-col gap-4" aria-label="Choix de la grille classique">
@@ -284,7 +279,7 @@
                 <canvas id="fxCanvas" class="absolute inset-0 pointer-events-none z-20"></canvas>
                 <div id="gameBoard" role="group" aria-label="Grille du démineur"></div>
             </div>
-            <p id="logicGenerationStatus" class="hidden mt-2 text-xs text-emerald-300 flex items-center gap-2" role="status" aria-live="polite"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span>Recherche d’une grille sans devinette…</span></p>
+            <p id="logicGenerationStatus" class="hidden mt-2 text-xs text-emerald-300 flex items-center gap-2" role="status" aria-live="polite"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span>Recherche d’une grille résoluble sans deviner…</span></p>
         </div>
 
         <!-- Page de personnalisation -->
@@ -311,8 +306,7 @@
             <aside class="appearance-preview cyber-panel" aria-labelledby="appearancePreviewTitle">
                 <div class="appearance-preview-heading">
                     <div>
-                        <p class="eyebrow">Aperçu en direct</p>
-                        <h3 id="appearancePreviewTitle">Une partie en cours</h3>
+                        <h3 id="appearancePreviewTitle">Aperçu du thème</h3>
                     </div>
                 </div>
                 <div class="preview-window">
@@ -354,6 +348,10 @@
                 <div class="stats-overview-copy">
                     <p class="eyebrow">Bilan général</p>
                     <h3>Victoires et défaites</h3>
+                    <div class="stats-overview-cells">
+                        <strong id="statsCellsRevealed">0</strong>
+                        <span>cases révélées</span>
+                    </div>
                 </div>
                 <div class="stats-donut-wrap">
                     <div id="statsOutcomeChart" class="stats-donut" role="img" aria-label="Aucune partie terminée">
@@ -373,11 +371,6 @@
             </section>
 
             <div class="stats-detail-grid">
-                <section class="stats-panel cyber-panel" aria-labelledby="statsExplorationTitle">
-                    <div class="stats-panel-heading"><div><h3 id="statsExplorationTitle">Exploration</h3></div><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i></div>
-                    <div class="stats-exploration-number"><strong id="statsCellsRevealed">0</strong><span>cases révélées</span></div>
-                </section>
-
                 <section class="stats-panel cyber-panel" aria-labelledby="statsModesTitle">
                     <div class="stats-panel-heading"><div><h3 id="statsModesTitle">Par mode de jeu</h3></div><i class="fa-solid fa-chart-bar" aria-hidden="true"></i></div>
                     <div id="statsModeBreakdown" class="stats-mode-list" aria-live="polite"></div>
@@ -439,7 +432,7 @@
                             <span>Clavier visuel</span>
                         </div>
                         <div id="settingsVirtualKeyboard" class="settings-keyboard" role="img" aria-label="Clavier visuel des raccourcis">
-                            <div class="settings-keyboard-row">
+                            <div class="settings-keyboard-row settings-keyboard-row--number">
                                 <span class="settings-virtual-key settings-virtual-key--symbols" data-control-code="Backquote" data-control-key="²">²</span>
                                 <span class="settings-virtual-key settings-virtual-key--symbols" data-control-code="Digit1" data-control-key="&amp;" data-shifted-key="1"><small>1</small><strong>&amp;</strong></span>
                                 <span class="settings-virtual-key settings-virtual-key--symbols" data-control-code="Digit2" data-control-key="é" data-shifted-key="2"><small>2</small><strong>é</strong></span>
@@ -453,8 +446,10 @@
                                 <span class="settings-virtual-key settings-virtual-key--symbols" data-control-code="Digit0" data-control-key="à" data-shifted-key="0"><small>0</small><strong>à</strong></span>
                                 <span class="settings-virtual-key settings-virtual-key--symbols" data-control-code="Minus" data-control-key=")" data-shifted-key="°"><small>°</small><strong>)</strong></span>
                                 <span class="settings-virtual-key settings-virtual-key--symbols" data-control-code="Equal" data-control-key="=" data-shifted-key="+"><small>+</small><strong>=</strong></span>
+                                <span class="settings-virtual-key settings-virtual-key--wide" data-control-code="Backspace" data-control-key="Backspace">Effacer</span>
                             </div>
-                            <div class="settings-keyboard-row">
+                            <div class="settings-keyboard-row settings-keyboard-row--top-alpha">
+                                <span class="settings-virtual-key settings-virtual-key--wide" data-control-code="Tab">Tab</span>
                                 <span class="settings-virtual-key" data-control-code="KeyQ" data-control-key="a">A</span>
                                 <span class="settings-virtual-key" data-control-code="KeyW" data-control-key="z">Z</span>
                                 <span class="settings-virtual-key" data-control-code="KeyE" data-control-key="e">E</span>
@@ -468,7 +463,8 @@
                                 <span class="settings-virtual-key" data-control-code="BracketLeft" data-control-key="^">^</span>
                                 <span class="settings-virtual-key" data-control-code="BracketRight" data-control-key="$">$</span>
                             </div>
-                            <div class="settings-keyboard-row">
+                            <div class="settings-keyboard-row settings-keyboard-row--home">
+                                <span class="settings-virtual-key settings-virtual-key--wide" data-control-code="CapsLock">Verr Maj</span>
                                 <span class="settings-virtual-key" data-control-code="KeyA" data-control-key="q">Q</span>
                                 <span class="settings-virtual-key" data-control-code="KeyS" data-control-key="s">S</span>
                                 <span class="settings-virtual-key" data-control-code="KeyD" data-control-key="d">D</span>
@@ -481,9 +477,18 @@
                                 <span class="settings-virtual-key" data-control-code="Semicolon" data-control-key="m">M</span>
                                 <span class="settings-virtual-key" data-control-code="Quote" data-control-key="ù">ù</span>
                                 <span class="settings-virtual-key" data-control-code="Backslash" data-control-key="*">*</span>
-                                <span class="settings-virtual-key settings-virtual-key--wide" data-control-code="Enter" data-control-key="Enter">Entrée</span>
+                                <span class="settings-virtual-key settings-virtual-key--wide settings-enter-key" data-control-code="Enter" data-control-key="Enter">
+                                    <svg class="settings-enter-key-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                                        <defs><linearGradient id="settingsEnterMultiGradient" x1="0%" y1="0%" x2="100%" y2="100%"></linearGradient></defs>
+                                        <path class="settings-enter-key-fill" d="M12 1 H88 Q99 1 99 12 V88 Q99 99 88 99 H62 Q50 99 50 87 V59 Q50 47 38 47 H12 Q1 47 1 35 V12 Q1 1 12 1 Z" />
+                                        <path class="settings-enter-key-outline" d="M12 1 H88 Q99 1 99 12 V88 M50 87 V59 Q50 47 38 47 H12 Q1 47 1 35 V12 Q1 1 12 1" />
+                                        <path class="settings-enter-key-bottom" d="M99 88 Q99 99 88 99 H62 Q50 99 50 87" />
+                                    </svg>
+                                    <span class="settings-enter-key-label">Entrée</span>
+                                </span>
                             </div>
-                            <div class="settings-keyboard-row">
+                            <div class="settings-keyboard-row settings-keyboard-row--bottom-alpha">
+                                <span class="settings-virtual-key settings-virtual-key--wide" data-control-code="ShiftLeft">Maj</span>
                                 <span class="settings-virtual-key" data-control-code="IntlBackslash" data-control-key="&lt;">&lt;</span>
                                 <span class="settings-virtual-key" data-control-code="KeyZ" data-control-key="w">W</span>
                                 <span class="settings-virtual-key" data-control-code="KeyX" data-control-key="x">X</span>
@@ -495,13 +500,15 @@
                                 <span class="settings-virtual-key" data-control-code="Comma" data-control-key=";">;</span>
                                 <span class="settings-virtual-key" data-control-code="Period" data-control-key=":">:</span>
                                 <span class="settings-virtual-key settings-virtual-key--wide" data-control-code="Slash" data-control-key="!">!</span>
-                            </div>
-                            <div class="settings-keyboard-row">
-                                <span class="settings-virtual-key settings-virtual-key--wide" data-control-code="ShiftLeft">Maj</span>
-                                <span class="settings-virtual-key settings-virtual-key--space" data-control-code="Space" data-control-key="Space">Espace</span>
                                 <span class="settings-virtual-key settings-virtual-key--wide" data-control-code="ShiftRight">Maj</span>
                             </div>
-                            <div id="settingsKeyboardExtraKeys" class="settings-keyboard-row settings-keyboard-extra" hidden></div>
+                            <div class="settings-keyboard-row settings-keyboard-row--modifiers">
+                                <span class="settings-virtual-key settings-virtual-key--wide" data-control-code="ControlLeft">Ctrl</span>
+                                <span class="settings-virtual-key settings-virtual-key--wide" data-control-code="AltLeft">Alt</span>
+                                <span class="settings-virtual-key settings-virtual-key--space" data-control-code="Space" data-control-key="Space">Espace</span>
+                                <span class="settings-virtual-key settings-virtual-key--wide" data-control-code="AltRight">AltGr</span>
+                                <span class="settings-virtual-key settings-virtual-key--wide" data-control-code="ControlRight">Ctrl</span>
+                            </div>
                         </div>
                         <div class="settings-keyboard-legend" aria-hidden="true">
                             <span><i class="settings-keyboard-dot is-reveal"></i>Révéler</span>
@@ -616,13 +623,12 @@
     <div id="helpModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md hidden p-4">
         <section class="cyber-panel w-full max-w-lg p-6 sm:p-7 rounded-2xl relative animate-pop-in" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
             <button type="button" onclick="closeModal('helpModal')" class="absolute top-4 right-4 text-slate-400 hover:text-white" aria-label="Fermer"><i class="fa-solid fa-xmark text-xl" aria-hidden="true"></i></button>
-            <p class="text-[10px] text-cyan-400 uppercase tracking-[.2em] font-bold mb-2">Guide rapide</p>
             <h3 id="helpModalTitle" class="font-orbitron font-black text-2xl text-white mb-5">COMMENT JOUER</h3>
             <div class="space-y-3 text-sm text-slate-300">
                 <p><i class="fa-solid fa-hand-pointer w-5 text-center text-cyan-400 mr-2"></i>Ouvre les cases pour révéler les chiffres ; chacun indique les mines voisines.</p>
                 <p id="mouseHelpText"><i class="fa-solid fa-computer-mouse w-5 text-center text-cyan-400 mr-2" aria-hidden="true"></i>Souris : clic gauche pour révéler, clic droit pour poser un drapeau, clic molette pour recommencer. Sur mobile, maintiens une case pour poser un drapeau.</p>
                 <p id="keyboardHelpText"><i class="fa-solid fa-keyboard w-5 text-center text-cyan-400 mr-2" aria-hidden="true"></i>Au clavier : flèches pour bouger, Entrée/Espace pour ouvrir, F pour poser un drapeau, R pour recommencer.</p>
-                <p><i class="fa-solid fa-trophy w-5 text-center text-cyan-400 mr-2"></i>Gagne en ouvrant toutes les cases sans mine. En classé, résous avant le chrono pour monter ; une défaite ne fait pas perdre de rang.</p>
+                    <p><i class="fa-solid fa-trophy w-5 text-center text-cyan-400 mr-2"></i>Toutes les grilles sont résolubles sans deviner. Ouvre toutes les cases sans mine pour gagner. En classé, termine à temps pour monter ; une défaite ne fait pas perdre de rang.</p>
             </div>
             <button type="button" onclick="closeModal('helpModal')" class="w-full mt-6 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-black text-xs uppercase">C’est parti</button>
         </section>
