@@ -23,18 +23,37 @@
     </div>
     <div id="themeBackgroundTransition" class="theme-background-transition hidden" aria-hidden="true"></div>
     <div id="winCelebration" class="win-celebration" aria-hidden="true"></div>
-    <div id="rankTransition" class="rank-transition hidden" role="status" aria-live="polite" tabindex="-1">
-        <article id="rankTransitionCurrent" class="rank-transition-emblem rank-transition-emblem--current">
-            <span class="rank-transition-kicker">RANG VALIDÉ</span>
-            <span class="rank-transition-logo"><i class="fa-solid fa-ranking-star" aria-hidden="true"></i></span>
+    <div id="rankTransition" class="rank-transition hidden" role="dialog" aria-modal="true" aria-labelledby="rankTransitionNextName" aria-describedby="rankTransitionSummary rankTransitionNextChallenge" tabindex="-1">
+        <article id="rankTransitionCurrent" class="rank-transition-emblem rank-transition-emblem--current" aria-hidden="true">
+            <span class="rank-transition-kicker">RANG PRÉCÉDENT</span>
+            <span class="rank-transition-logo"><i class="fa-solid fa-ranking-star" aria-hidden="true"></i><span id="rankTransitionCurrentDivision" class="rank-transition-division" aria-hidden="true"></span></span>
             <strong id="rankTransitionCurrentName"></strong>
             <span id="rankTransitionCurrentTier" class="rank-transition-tier"></span>
         </article>
         <article id="rankTransitionNext" class="rank-transition-emblem rank-transition-emblem--next">
-            <span class="rank-transition-kicker">NOUVEAU RANG</span>
-            <span class="rank-transition-logo"><i class="fa-solid fa-ranking-star" aria-hidden="true"></i></span>
+            <span class="rank-transition-kicker">PROMOTION DÉBLOQUÉE</span>
+            <span class="rank-transition-logo"><i class="fa-solid fa-ranking-star" aria-hidden="true"></i><span id="rankTransitionNextDivision" class="rank-transition-division" aria-hidden="true"></span></span>
             <strong id="rankTransitionNextName"></strong>
             <span id="rankTransitionNextTier" class="rank-transition-tier"></span>
+            <div id="rankTransitionSummary" class="rank-transition-summary">
+                <div class="rank-transition-stat">
+                    <span>TON TEMPS</span>
+                    <strong id="rankTransitionTime"></strong>
+                </div>
+                <div class="rank-transition-stat">
+                    <span>SOUS L'OBJECTIF</span>
+                    <strong id="rankTransitionMargin"></strong>
+                </div>
+            </div>
+            <p id="rankTransitionNextChallenge" class="rank-transition-challenge"></p>
+            <div class="rank-transition-actions">
+                <button id="rankTransitionContinue" type="button" class="rank-transition-button rank-transition-button--continue" onclick="continueAfterRankUp()" onmouseenter="playHoverSound()">
+                    Continuer en classé <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                </button>
+                <button id="rankTransitionMenu" type="button" class="rank-transition-button rank-transition-button--menu" onclick="returnToMenuFromRankUp()" onmouseenter="playHoverSound()">
+                    Retour au menu
+                </button>
+            </div>
         </article>
     </div>
 
@@ -135,6 +154,19 @@
                     </button>
                     </div>
 
+                    <button id="threeDModeButton" type="button" onclick="show3DGridSelection()" onmouseenter="playHoverSound()" class="aaa-menu-btn p-4 rounded-xl flex items-center justify-between group">
+                        <div class="flex items-center gap-4">
+                            <div class="w-10 h-10 rounded-lg flex items-center justify-center text-lg group-hover:scale-110 transition">
+                                <i class="fa-solid fa-cube" aria-hidden="true"></i>
+                            </div>
+                            <div class="text-left">
+                                <h3 class="font-orbitron font-bold text-base">DÉMINEUR 3D</h3>
+                                <p class="text-[11px] text-slate-400">7 formes rotatives · cubes, pyramide, bombe…</p>
+                            </div>
+                        </div>
+                        <i class="fa-solid fa-chevron-right text-slate-600 group-hover:translate-x-1 transition" aria-hidden="true"></i>
+                    </button>
+
                     <button id="dailyChallengeButton" onclick="startDailyChallenge()" onmouseenter="playHoverSound()" class="aaa-menu-btn p-4 rounded-xl flex items-center justify-between group">
                         <div class="flex items-center gap-4">
                             <div class="w-10 h-10 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 text-lg group-hover:scale-110 transition">
@@ -148,31 +180,6 @@
                         <i class="fa-solid fa-chevron-right text-slate-600 group-hover:text-amber-400 group-hover:translate-x-1 transition"></i>
                     </button>
 
-                    <button id="themeShopButton" type="button" onclick="openShop()" class="aaa-menu-btn p-4 rounded-xl flex items-center justify-between group">
-                        <div class="flex items-center gap-4">
-                            <div class="w-10 h-10 rounded-lg bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400 text-lg group-hover:scale-110 transition">
-                                <i class="fa-solid fa-palette"></i>
-                            </div>
-                            <div class="text-left">
-                                <h3 class="font-orbitron font-bold text-base text-purple-300 group-hover:text-purple-200">THÈME DU SITE</h3>
-                                <p class="text-[11px] text-slate-400">Choisis tes couleurs</p>
-                            </div>
-                        </div>
-                        <i class="fa-solid fa-chevron-right text-slate-600 group-hover:text-purple-400 group-hover:translate-x-1 transition"></i>
-                    </button>
-
-                    <button id="menuSettingsButton" type="button" onclick="openSettingsPage()" class="aaa-menu-btn p-4 rounded-xl flex items-center justify-between group">
-                        <div class="flex items-center gap-4">
-                            <div class="w-10 h-10 rounded-lg bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 text-lg group-hover:scale-110 transition">
-                                <i class="fa-solid fa-gear" aria-hidden="true"></i>
-                            </div>
-                            <div class="text-left">
-                                <h3 class="font-orbitron font-bold text-base text-cyan-300 group-hover:text-cyan-200">PARAMÈTRES</h3>
-                                <p class="text-[11px] text-slate-400">Audio, commandes et préférences</p>
-                            </div>
-                        </div>
-                        <i class="fa-solid fa-chevron-right text-slate-600 group-hover:text-cyan-400 group-hover:translate-x-1 transition" aria-hidden="true"></i>
-                    </button>
                 </div>
 
             </div>
@@ -238,9 +245,12 @@
                     <button id="gameRestartButton" type="button" onclick="restartGame()" onmouseenter="playHoverSound()" class="w-10 h-10 rounded-xl bg-cyan-500/10 border flex items-center justify-center text-cyan-400 hover:bg-cyan-500/20 transition" title="Recommencer" aria-label="Recommencer la partie">
                         <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
                     </button>
-                    <button id="changeClassicGridButton" type="button" onclick="showClassicGridSelection()" onmouseenter="playHoverSound()" class="hidden" title="Changer de grille" aria-label="Changer de grille"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i></button>
-                    <button id="helpButton" type="button" onclick="openModal('helpModal')" class="w-10 h-10 rounded-xl bg-slate-900/80 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-cyan-400 transition" title="Règles et commandes" aria-label="Règles et commandes">
-                        <i class="fa-solid fa-circle-question" aria-hidden="true"></i>
+                    <button id="changeClassicGridButton" type="button" onclick="changeGridSelection()" onmouseenter="playHoverSound()" class="hidden" title="Changer de grille ou de forme" aria-label="Changer de grille ou de forme"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i></button>
+                    <button id="helpButton" type="button" onclick="openModal('helpModal')" class="w-10 h-10 rounded-xl bg-slate-900/80 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-cyan-400 transition" title="Guide du mode classique : règles" aria-label="Guide du mode classique : règles">
+                        <span class="help-button-symbol" aria-hidden="true">
+                            <i class="fa-solid fa-circle-question help-button-question"></i>
+                            <i class="fa-solid fa-ranking-star help-button-rank"></i>
+                        </span>
                     </button>
                     <button id="gameMenuButton" type="button" onclick="returnToMenu()" onmouseenter="playHoverSound()" title="Retour au menu principal" aria-label="Retour au menu principal">
                         <i class="fa-solid fa-house" aria-hidden="true"></i>
@@ -280,6 +290,62 @@
                 <div id="gameBoard" role="group" aria-label="Grille du démineur"></div>
             </div>
             <p id="logicGenerationStatus" class="hidden mt-2 text-xs text-emerald-300 flex items-center gap-2" role="status" aria-live="polite"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span>Recherche d’une grille résoluble sans deviner…</span></p>
+
+            <section id="threeDGridSelection" class="cyber-panel" aria-label="Choix de la forme et de la taille 3D">
+                <header class="three-d-selection-heading">
+                    <div>
+                        <span class="mine3d-kicker">CONFIGURATION DU PLATEAU</span>
+                        <h2>Choisis ta forme</h2>
+                        <p>Les cases suivent le contour du volume. Les formes plus grandes cachent davantage de mines.</p>
+                    </div>
+                    <span class="three-d-selection-mark" aria-hidden="true"><i class="fa-solid fa-shapes"></i></span>
+                </header>
+                <div id="threeDGridChoices" class="three-d-preset-grid">
+                    <button type="button" data-3d-preset="cube4" onclick="select3DGrid('cube4')" onmouseenter="playHoverSound()" class="three-d-preset-choice" aria-pressed="false">
+                        <span class="three-d-preset-icon"><i class="fa-solid fa-cube" aria-hidden="true"></i></span><strong>Petit cube</strong><small>4 × 4 × 4</small><span data-preset-stats></span>
+                    </button>
+                    <button type="button" data-3d-preset="cube5" onclick="select3DGrid('cube5')" onmouseenter="playHoverSound()" class="three-d-preset-choice" aria-pressed="true">
+                        <span class="three-d-preset-icon"><i class="fa-solid fa-cube" aria-hidden="true"></i></span><strong>Cube classique</strong><small>5 × 5 × 5</small><span data-preset-stats></span>
+                    </button>
+                    <button type="button" data-3d-preset="cube6" onclick="select3DGrid('cube6')" onmouseenter="playHoverSound()" class="three-d-preset-choice" aria-pressed="false">
+                        <span class="three-d-preset-icon"><i class="fa-solid fa-cubes-stacked" aria-hidden="true"></i></span><strong>Grand cube</strong><small>6 × 6 × 6</small><span data-preset-stats></span>
+                    </button>
+                    <button type="button" data-3d-preset="cuboid" onclick="select3DGrid('cuboid')" onmouseenter="playHoverSound()" class="three-d-preset-choice" aria-pressed="false">
+                        <span class="three-d-preset-icon"><i class="fa-solid fa-cube" aria-hidden="true"></i></span><strong>Pavé</strong><small>4 × 5 × 6</small><span data-preset-stats></span>
+                    </button>
+                    <button type="button" data-3d-preset="pyramid" onclick="select3DGrid('pyramid')" onmouseenter="playHoverSound()" class="three-d-preset-choice" aria-pressed="false">
+                        <span class="three-d-preset-icon"><i class="fa-solid fa-mountain" aria-hidden="true"></i></span><strong>Pyramide</strong><small>4 étages · base 7 × 7</small><span data-preset-stats></span>
+                    </button>
+                    <button type="button" data-3d-preset="bomb" onclick="select3DGrid('bomb')" onmouseenter="playHoverSound()" class="three-d-preset-choice" aria-pressed="false">
+                        <span class="three-d-preset-icon"><i class="fa-solid fa-bomb" aria-hidden="true"></i></span><strong>Bombe</strong><small>Sphère voxelisée · mèche</small><span data-preset-stats></span>
+                    </button>
+                    <button type="button" data-3d-preset="heart" onclick="select3DGrid('heart')" onmouseenter="playHoverSound()" class="three-d-preset-choice" aria-pressed="false">
+                        <span class="three-d-preset-icon"><i class="fa-solid fa-heart" aria-hidden="true"></i></span><strong>Cœur</strong><small>Cœur pixel · 3 couches</small><span data-preset-stats></span>
+                    </button>
+                </div>
+            </section>
+
+            <section id="game3dArena" class="hidden" aria-label="Plateau du démineur en trois dimensions">
+                <div class="mine3d-console">
+                    <div class="mine3d-cube-display">
+                        <div id="mine3dViewport" class="mine3d-viewport" role="group" aria-label="Plateau de mines en trois dimensions. Fais glisser pour le faire pivoter, clique pour révéler et fais un appui long sur mobile pour poser un drapeau.">
+                            <div class="mine3d-orbit mine3d-orbit--one" aria-hidden="true"></div>
+                            <div class="mine3d-orbit mine3d-orbit--two" aria-hidden="true"></div>
+                            <div id="mine3dCube" class="mine3d-cube" aria-label="Plateau 3D"></div>
+                        </div>
+                        <div class="mine3d-rotation-bar">
+                            <span><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> GLISSER POUR PIVOTER</span>
+                            <div class="mine3d-rotation-controls" role="group" aria-label="Commandes de rotation du cube">
+                                <button type="button" data-cube-rotate="left" aria-label="Tourner à gauche"><i class="fa-solid fa-arrow-rotate-left" aria-hidden="true"></i></button>
+                                <button type="button" data-cube-rotate="up" aria-label="Incliner vers le haut"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+                                <button type="button" data-cube-rotate="down" aria-label="Incliner vers le bas"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
+                                <button type="button" data-cube-rotate="right" aria-label="Tourner à droite"><i class="fa-solid fa-arrow-rotate-right" aria-hidden="true"></i></button>
+                                <button type="button" id="mine3dRotationReset" aria-label="Recentrer le cube"><i class="fa-solid fa-crosshairs" aria-hidden="true"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
         </div>
 
         <!-- Page de personnalisation -->
@@ -620,17 +686,76 @@
     </div>
 
     <!-- MODAL: FIRST GAME GUIDE -->
-    <div id="helpModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md hidden p-4">
-        <section class="cyber-panel w-full max-w-lg p-6 sm:p-7 rounded-2xl relative animate-pop-in" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
-            <button type="button" onclick="closeModal('helpModal')" class="absolute top-4 right-4 text-slate-400 hover:text-white" aria-label="Fermer"><i class="fa-solid fa-xmark text-xl" aria-hidden="true"></i></button>
-            <h3 id="helpModalTitle" class="font-orbitron font-black text-2xl text-white mb-5">COMMENT JOUER</h3>
-            <div class="space-y-3 text-sm text-slate-300">
-                <p><i class="fa-solid fa-hand-pointer w-5 text-center text-cyan-400 mr-2"></i>Ouvre les cases pour révéler les chiffres ; chacun indique les mines voisines.</p>
-                <p id="mouseHelpText"><i class="fa-solid fa-computer-mouse w-5 text-center text-cyan-400 mr-2" aria-hidden="true"></i>Souris : clic gauche pour révéler, clic droit pour poser un drapeau, clic molette pour recommencer. Sur mobile, maintiens une case pour poser un drapeau.</p>
-                <p id="keyboardHelpText"><i class="fa-solid fa-keyboard w-5 text-center text-cyan-400 mr-2" aria-hidden="true"></i>Au clavier : flèches pour bouger, Entrée/Espace pour ouvrir, F pour poser un drapeau, R pour recommencer.</p>
-                    <p><i class="fa-solid fa-trophy w-5 text-center text-cyan-400 mr-2"></i>Toutes les grilles sont résolubles sans deviner. Ouvre toutes les cases sans mine pour gagner. En classé, termine à temps pour monter ; une défaite ne fait pas perdre de rang.</p>
+    <div id="helpModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md hidden p-2 sm:p-4">
+        <section class="cyber-panel help-guide-dialog help-guide--rules-only animate-pop-in" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle" tabindex="-1">
+            <header class="help-guide-header">
+                <div>
+                    <span id="helpGuideMode" class="rank-ladder-kicker">MODE CLASSIQUE</span>
+                    <h3 id="helpModalTitle">Règles du jeu</h3>
+                </div>
+                <button type="button" class="rank-ladder-close" onclick="closeModal('helpModal')" aria-label="Fermer le guide"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </header>
+            <div class="help-guide-content">
+                <section class="help-guide-rules" aria-label="Comprendre le démineur, son objectif et ses commandes">
+                    <header class="help-guide-rules-header"><h4>RÈGLES DU DÉMINEUR</h4></header>
+                    <ol class="help-guide-steps">
+                        <li class="help-guide-step">
+                            <span class="help-guide-step-number" aria-hidden="true">1</span>
+                            <div class="help-guide-step-body">
+                                <h5>Lis les chiffres</h5>
+                                <p id="helpNeighborRule">Le chiffre indique le nombre de mines parmi les 8&nbsp;cases voisines, diagonales comprises.</p>
+                                <div class="help-guide-example">
+                                    <div class="help-guide-demo" role="img" aria-label="Exemple : le chiffre 1 touche en diagonale une mine marquée d’un drapeau">
+                                        <span class="help-guide-demo-tile"></span><span class="help-guide-demo-tile"></span><span class="help-guide-demo-tile"></span>
+                                        <span class="help-guide-demo-tile"></span><span class="help-guide-demo-tile help-guide-demo-tile--number">1</span><span class="help-guide-demo-tile"></span>
+                                        <span class="help-guide-demo-tile help-guide-demo-tile--flag"><i class="fa-solid fa-flag" aria-hidden="true"></i></span><span class="help-guide-demo-tile"></span><span class="help-guide-demo-tile"></span>
+                                    </div>
+                                    <p class="help-guide-example-copy">La mine en diagonale compte aussi.</p>
+                                </div>
+                                <p id="helpSafeStartRule">La case de départ et ses 8&nbsp;voisines sont sans mine.</p>
+                            </div>
+                        </li>
+                        <li class="help-guide-step">
+                            <span class="help-guide-step-number" aria-hidden="true">2</span>
+                            <div class="help-guide-step-body">
+                                <h5>Marque les mines suspectes</h5>
+                                <p>Tu as autant de drapeaux que de mines. Place-les sur les cases suspectes : ils t’aident à te repérer, mais ne sont pas nécessaires pour gagner.</p>
+                            </div>
+                        </li>
+                        <li class="help-guide-step">
+                            <span class="help-guide-step-number" aria-hidden="true">3</span>
+                            <div class="help-guide-step-body">
+                                <h5>Révèle les cases sûres</h5>
+                                <p>Révèle toutes les cases sans mine pour gagner ; ouvre une mine, et tu perds.</p>
+                                <p>Une case vide dévoile automatiquement ses voisines sûres.</p>
+                                <p id="helpChordRule" class="hidden">Sur un chiffre déjà révélé, reclique pour ouvrir ses voisines si tu as posé autant de drapeaux que son nombre.</p>
+                            </div>
+                        </li>
+                    </ol>
+                    <div class="help-guide-controls" role="group" aria-label="Commandes du jeu">
+                        <p id="mouseHelpText" class="help-guide-control"><i class="fa-solid fa-computer-mouse" aria-hidden="true"></i><span><strong>Souris</strong> · <span class="help-guide-rule-copy"></span></span></p>
+                        <p id="keyboardHelpText" class="help-guide-control"><i class="fa-solid fa-keyboard" aria-hidden="true"></i><span><strong>Clavier</strong> · <span class="help-guide-rule-copy"></span></span></p>
+                    </div>
+                    <p id="rankedRule" class="help-guide-objective help-guide-rule--ranked"><i class="fa-solid fa-ranking-star" aria-hidden="true"></i><span><strong>Classé :</strong> le chrono démarre au premier clic. Gagne avant sa fin pour passer au rang suivant.</span></p>
+                </section>
+                <section id="helpGuideRanking" class="help-guide-ranking" aria-labelledby="helpGuideRanksTitle">
+                    <header class="help-guide-rank-header">
+                        <h4 id="helpGuideRanksTitle">RANGS · TEMPS MAX</h4>
+                        <span class="help-guide-rank-hint"><i class="fa-solid fa-check" aria-hidden="true"></i> Validé <span aria-hidden="true">·</span> liseré : rang actuel</span>
+                    </header>
+                    <div class="rank-ladder-progress">
+                        <div class="rank-ladder-progress-copy">
+                            <span>TON PALIER</span>
+                            <strong id="rankLadderCurrentRank">Bronze III</strong>
+                            <small id="rankLadderProgressText">1 / 21</small>
+                        </div>
+                        <div class="rank-ladder-progress-track" role="progressbar" aria-label="Progression des rangs" aria-valuemin="1" aria-valuemax="21" aria-valuenow="1">
+                            <span id="rankLadderProgressBar"></span>
+                        </div>
+                    </div>
+                    <div id="rankLadderList" class="rank-ladder-list" role="list" aria-label="Progression des rangs"></div>
+                </section>
             </div>
-            <button type="button" onclick="closeModal('helpModal')" class="w-full mt-6 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-black text-xs uppercase">C’est parti</button>
         </section>
     </div>
 

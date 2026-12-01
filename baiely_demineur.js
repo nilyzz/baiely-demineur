@@ -4,9 +4,9 @@
             { name: "Bronze III", tier: 0, cols: 10, rows: 9, mines: 10, timeLimit: 100 },
             { name: "Bronze II", tier: 1, cols: 10, rows: 9, mines: 10, timeLimit: 90 },
             { name: "Bronze I", tier: 2, cols: 10, rows: 9, mines: 10, timeLimit: 80 },
-            { name: "Argent III", tier: 3, cols: 12, rows: 10, mines: 15, timeLimit: 75 },
-            { name: "Argent II", tier: 4, cols: 12, rows: 10, mines: 15, timeLimit: 65 },
-            { name: "Argent I", tier: 5, cols: 12, rows: 10, mines: 15, timeLimit: 55 },
+            { name: "Argent III", tier: 3, cols: 12, rows: 10, mines: 15, timeLimit: 85 },
+            { name: "Argent II", tier: 4, cols: 12, rows: 10, mines: 15, timeLimit: 75 },
+            { name: "Argent I", tier: 5, cols: 12, rows: 10, mines: 15, timeLimit: 65 },
             { name: "Or III", tier: 6, cols: 14, rows: 11, mines: 20, timeLimit: 85 },
             { name: "Or II", tier: 7, cols: 14, rows: 11, mines: 20, timeLimit: 75 },
             { name: "Or I", tier: 8, cols: 14, rows: 11, mines: 20, timeLimit: 65 },
@@ -229,8 +229,12 @@
         let themeTransitionTimer = null;
 
         let currentMode = 'classic';
-        let classicDifficulty = readStorage(STORAGE_KEYS.classicDifficulty) || 'logic';
+        const savedClassicDifficulty = readStorage(STORAGE_KEYS.classicDifficulty);
+        let classicDifficulty = ['easy', 'logic', 'standard', 'expert'].includes(savedClassicDifficulty)
+            ? savedClassicDifficulty
+            : 'logic';
         let classicGridChosen = false;
+        let threeDGridChosen = false;
         let boardCols = 12;
         let boardRows = 10;
         let mineCount = 15;
@@ -239,6 +243,25 @@
         let activeDailyDateKey = null;
 
         let board = [];
+        const THREE_D_PRESETS = {
+            cube4: { name: 'Petit cube', detail: '4 × 4 × 4', icon: 'fa-cube', kind: 'box', dimensions: [4, 4, 4], density: .18 },
+            cube5: { name: 'Cube classique', detail: '5 × 5 × 5', icon: 'fa-cube', kind: 'box', dimensions: [5, 5, 5], density: .18 },
+            cube6: { name: 'Grand cube', detail: '6 × 6 × 6', icon: 'fa-cubes-stacked', kind: 'box', dimensions: [6, 6, 6], density: .18 },
+            cuboid: { name: 'Pavé', detail: '4 × 5 × 6', icon: 'fa-cube', kind: 'box', dimensions: [4, 5, 6], density: .18 },
+            pyramid: { name: 'Pyramide', detail: '4 étages · base 7 × 7', icon: 'fa-mountain', kind: 'pyramid', dimensions: [7, 4, 7], density: .18 },
+            bomb: { name: 'Bombe', detail: 'Sphère · mèche en cubes', icon: 'fa-bomb', kind: 'bomb', dimensions: [7, 9, 7], density: .18 },
+            heart: { name: 'Cœur', detail: 'Cœur pixel · 3 couches', icon: 'fa-heart', kind: 'heart', dimensions: [10, 8, 3], density: .18 }
+        };
+        let active3DPresetId = 'cube5';
+        let active3DPreset = THREE_D_PRESETS[active3DPresetId];
+        let THREE_D_DIMENSIONS = { x: 5, y: 5, z: 5 };
+        let THREE_D_MINE_COUNT = 27;
+        let board3d = [];
+        let cubeRotationX = -24;
+        let cubeRotationY = -34;
+        let cubeDragState = null;
+        let is3DRotationAnimating = false;
+        let rotationUnlockTimer = null;
         let animateNextBoardRefresh = false;
         let nextBoardRefreshMotion = 'quick';
         let boardRefreshAnimationTimer = null;
@@ -277,6 +300,7 @@
         let fxParticles = [];
         let fxAnimationFrame = null;
         let rovingCellId = 'cell-0-0';
+        let roving3DCellId = 'cell-3d-front-0-0';
         let longPressTimer = null;
         let longPressPointerId = null;
         let longPressCellId = null;
@@ -304,7 +328,7 @@
             gameState.hasSeenTutorial = Boolean(gameState.hasSeenTutorial);
             const savedStats = gameState.stats && typeof gameState.stats === 'object' && !Array.isArray(gameState.stats) ? gameState.stats : {};
             const validCount = (value, fallback = 0) => Number.isSafeInteger(Number(value)) && Number(value) >= 0 ? Number(value) : fallback;
-            const modeNames = ['classic', 'ranked', 'custom', 'daily'];
+            const modeNames = ['classic', 'ranked', 'custom', '3d', 'daily'];
             const savedModes = savedStats.modes && typeof savedStats.modes === 'object' && !Array.isArray(savedStats.modes) ? savedStats.modes : {};
             gameState.stats = {
                 gamesPlayed: validCount(savedStats.gamesPlayed),
@@ -346,6 +370,7 @@
             applyGridTheme(gameState.gridThemeId);
             initFxCanvas();
             initBoardInteractions();
+            init3DBoardInteractions();
             document.getElementById('screenSettings').addEventListener('click', (event) => {
                 if (!activeKeyCapture) return;
                 const target = event.target instanceof Element ? event.target : null;
@@ -669,18 +694,25 @@
                 document.getElementById('screenUsername').classList.add('hidden');
                 document.getElementById('screenMenu').classList.add('hidden');
                 document.getElementById('screenGame').classList.remove('hidden');
+                document.getElementById('screenGame').classList.toggle('mode-3d-active', currentMode === '3d');
                 const choosingClassicGrid = currentMode === 'classic' && !classicGridChosen;
-                document.getElementById('screenGame').classList.toggle('grid-selection-active', choosingClassicGrid);
+                const choosing3DGrid = currentMode === '3d' && !threeDGridChosen;
+                document.getElementById('screenGame').classList.toggle('grid-selection-active', choosingClassicGrid || choosing3DGrid);
                 document.getElementById('changeClassicGridButton').classList.toggle('hidden',
-                    !(currentMode === 'classic' && classicGridChosen) && currentMode !== 'custom');
+                    !(currentMode === 'classic' && classicGridChosen) && !(currentMode === '3d' && threeDGridChosen) && currentMode !== 'custom');
                 document.getElementById('playerBadge').classList.remove('hidden');
                 document.getElementById('logoutHeaderButton').classList.remove('hidden');
-                if (!gameState.hasSeenTutorial && !choosingClassicGrid) openModal('helpModal');
+                updateHelpGuide();
+                if (!gameState.hasSeenTutorial && !choosingClassicGrid && !choosing3DGrid) openModal('helpModal');
                 requestAnimationFrame(() => {
                     adjustTileSize();
                     resizeFxCanvas();
                     if (choosingClassicGrid) {
                         document.querySelector('#classicGridChoices [data-classic-difficulty]')?.focus({ preventScroll: true });
+                    } else if (choosing3DGrid) {
+                        document.querySelector('#threeDGridChoices [data-3d-preset]')?.focus({ preventScroll: true });
+                    } else if (currentMode === '3d' && !activeModalId) {
+                        document.getElementById(roving3DCellId)?.focus({ preventScroll: true });
                     } else if (!activeModalId) {
                         document.getElementById(rovingCellId)?.focus({ preventScroll: true });
                     }
@@ -714,6 +746,7 @@
             const rankedButton = document.getElementById('rankedMatchButton');
             rankedButton.style.setProperty('--rank-ink', currentBadge.ink);
             rankedButton.style.setProperty('--rank-glow', currentBadge.glow);
+            document.getElementById('helpButton')?.style.setProperty('--help-rank-ink', currentBadge.ink);
             document.getElementById('displayRank').textContent = currentRank.name;
             const desc = document.getElementById('rankedMenuDesc');
             if (gameState.rankedTier === RANKS.length - 1) {
@@ -721,6 +754,153 @@
             } else {
                 const deadline = Math.floor(currentRank.timeLimit / 60) + ':' + String(currentRank.timeLimit % 60).padStart(2, '0');
                 desc.textContent = `Rang local · ${currentRank.name} · ${deadline} pour monter`;
+            }
+        }
+
+        function renderRankLadder() {
+            const currentTier = gameState.rankedTier;
+            const currentRank = RANKS[currentTier];
+            const currentBadge = RANK_BADGES.find(item => currentRank.name.startsWith(item.prefix)) || RANK_BADGES[0];
+            const currentRankElement = document.getElementById('rankLadderCurrentRank');
+            const progressText = document.getElementById('rankLadderProgressText');
+            const progressBar = document.getElementById('rankLadderProgressBar');
+            const progressTrack = progressBar.parentElement;
+            const rankList = document.getElementById('rankLadderList');
+
+            currentRankElement.textContent = currentRank.name;
+            currentRankElement.style.setProperty('--rank-ink', currentBadge.ink);
+            progressText.textContent = `${currentTier + 1} / ${RANKS.length}`;
+            progressBar.style.width = `${((currentTier + 1) / RANKS.length) * 100}%`;
+            progressTrack.setAttribute('aria-valuenow', String(currentTier + 1));
+            progressTrack.style.setProperty('--rank-ink', currentBadge.ink);
+            progressTrack.style.setProperty('--rank-glow', currentBadge.glow);
+            rankList.replaceChildren();
+
+            const formatTime = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+            RANK_BADGES.forEach(badge => {
+                const familyRanks = RANKS
+                    .map((rank, index) => ({ rank, index }))
+                    .filter(item => item.rank.name.startsWith(badge.prefix));
+                if (!familyRanks.length) return;
+
+                const family = document.createElement('section');
+                family.className = 'rank-ladder-family';
+                family.style.setProperty('--rank-ink', badge.ink);
+                family.style.setProperty('--rank-glow', badge.glow);
+                family.setAttribute('role', 'listitem');
+                family.setAttribute('aria-label', `Rang ${badge.prefix}`);
+                const heading = document.createElement('header');
+                heading.className = 'rank-ladder-family-header';
+                const icon = document.createElement('span');
+                icon.className = 'rank-ladder-family-icon';
+                icon.setAttribute('aria-hidden', 'true');
+                const familyIcon = document.createElement('i');
+                familyIcon.className = `fa-solid ${badge.icon}`;
+                icon.appendChild(familyIcon);
+                const familyName = document.createElement('h4');
+                familyName.className = 'rank-ladder-family-name';
+                familyName.textContent = badge.prefix;
+                heading.append(icon, familyName);
+
+                const tiers = document.createElement('div');
+                tiers.className = 'rank-ladder-family-tiers';
+                tiers.setAttribute('role', 'group');
+                tiers.setAttribute('aria-label', `Temps des paliers ${badge.prefix}`);
+                familyRanks.forEach(({ rank, index }) => {
+                    const state = index < currentTier ? 'complete'
+                        : index === currentTier ? 'current'
+                            : 'upcoming';
+                    const stateLabels = { complete: 'déjà passé', current: 'palier actuel', upcoming: index === currentTier + 1 ? 'prochain palier' : 'à venir' };
+                    const division = rank.name.split(' ').pop();
+
+                    const step = document.createElement('div');
+                    step.className = `rank-ladder-step rank-ladder-step--${state}`;
+                    step.dataset.state = state;
+                    step.setAttribute('role', 'group');
+                    step.setAttribute('aria-label', `${rank.name}, ${stateLabels[state]}, grille ${rank.cols} par ${rank.rows}, ${rank.mines} mines, temps cible ${formatTime(rank.timeLimit)}`);
+                    if (state === 'current') step.setAttribute('aria-current', 'step');
+
+                    const stepHeading = document.createElement('div');
+                    stepHeading.className = 'rank-ladder-step-heading';
+                    const tier = document.createElement('strong');
+                    tier.className = 'rank-ladder-step-tier';
+                    tier.textContent = division;
+                    stepHeading.appendChild(tier);
+                    if (state === 'complete' || state === 'current') {
+                        const marker = document.createElement('i');
+                        marker.className = `fa-solid ${state === 'complete' ? 'fa-check' : 'fa-location-dot'} rank-ladder-step-marker`;
+                        marker.setAttribute('aria-hidden', 'true');
+                        stepHeading.appendChild(marker);
+                    }
+
+                    const targetTime = document.createElement('span');
+                    targetTime.className = 'rank-ladder-step-time';
+                    targetTime.title = 'Temps maximum';
+                    const clockIcon = document.createElement('i');
+                    clockIcon.className = 'fa-solid fa-clock';
+                    clockIcon.setAttribute('aria-hidden', 'true');
+                    targetTime.append(clockIcon, document.createTextNode(formatTime(rank.timeLimit)));
+                    step.append(stepHeading, targetTime);
+                    tiers.appendChild(step);
+                });
+
+                const boardInfo = document.createElement('div');
+                boardInfo.className = 'rank-ladder-family-info';
+                boardInfo.setAttribute('role', 'group');
+                boardInfo.setAttribute('aria-label', `Grille ${familyRanks[0].rank.cols} par ${familyRanks[0].rank.rows}, ${familyRanks[0].rank.mines} mines`);
+                const gridSize = document.createElement('span');
+                gridSize.className = 'rank-ladder-family-grid';
+                const gridIcon = document.createElement('i');
+                gridIcon.className = 'fa-solid fa-table-cells-large';
+                gridIcon.setAttribute('aria-hidden', 'true');
+                gridSize.append(gridIcon, document.createTextNode(`${familyRanks[0].rank.cols}×${familyRanks[0].rank.rows}`));
+                const mineCount = document.createElement('span');
+                mineCount.className = 'rank-ladder-family-mines';
+                const mineIcon = document.createElement('i');
+                mineIcon.className = 'fa-solid fa-bomb';
+                mineIcon.setAttribute('aria-hidden', 'true');
+                mineCount.append(mineIcon, document.createTextNode(String(familyRanks[0].rank.mines)));
+                boardInfo.append(gridSize, mineCount);
+
+                family.append(heading, tiers, boardInfo);
+                rankList.appendChild(family);
+            });
+        }
+
+        function updateHelpGuide() {
+            const dialog = document.querySelector('#helpModal [role="dialog"]');
+            const isRanked = currentMode === 'ranked';
+            const is3d = currentMode === '3d';
+            const modeLabel = currentMode === 'ranked' ? 'MODE CLASSÉ'
+                : currentMode === 'daily' ? 'DÉFI DU JOUR'
+                    : currentMode === '3d' ? 'DÉMINEUR 3D'
+                        : currentMode === 'custom' ? 'MODE SUR MESURE' : 'MODE CLASSIQUE';
+            const title = isRanked ? 'Règles & rangs' : 'Règles du jeu';
+            const guideLabel = currentMode === 'ranked' ? 'Guide du mode classé : règles et rangs'
+                : currentMode === 'daily' ? 'Guide du défi du jour : règles'
+                    : currentMode === '3d' ? 'Guide du démineur 3D : règles'
+                        : currentMode === 'custom' ? 'Guide du mode sur mesure : règles'
+                            : 'Guide du mode classique : règles';
+            const helpButton = document.getElementById('helpButton');
+            if (!dialog) return;
+
+            dialog.classList.toggle('help-guide--ranked', isRanked);
+            dialog.classList.toggle('help-guide--rules-only', !isRanked);
+            document.getElementById('helpGuideMode').textContent = modeLabel;
+            document.getElementById('helpModalTitle').textContent = title;
+            document.getElementById('helpNeighborRule').innerHTML = is3d
+                ? 'Chaque face a ses propres cases, même aux arêtes et aux coins. Le chiffre compte les mines des cases qui touchent cette case par un bord ou un coin, y compris sur les faces adjacentes.'
+                : 'Le chiffre indique le nombre de mines parmi les 8&nbsp;cases voisines, diagonales comprises.';
+            document.getElementById('helpSafeStartRule').innerHTML = is3d
+                ? 'La case de départ et toutes ses voisines, même de l’autre côté d’une arête, sont sans mine.'
+                : 'La case de départ et ses 8&nbsp;voisines sont sans mine.';
+            document.getElementById('helpChordRule')?.classList.toggle('hidden', !is3d);
+            updateKeyboardHelp();
+            updateMouseHelp();
+            if (helpButton) {
+                helpButton.classList.toggle('is-ranked-guide', isRanked);
+                helpButton.title = guideLabel;
+                helpButton.setAttribute('aria-label', helpButton.title);
             }
         }
 
@@ -827,6 +1007,11 @@
             ], () => enterSelection(true));
         }
 
+        function changeGridSelection() {
+            if (currentMode === '3d') show3DGridSelection();
+            else showClassicGridSelection();
+        }
+
         function selectClassicDifficulty(difficulty) {
             const gameScreen = document.getElementById('screenGame');
             if (gameScreen.classList.contains('grid-selection-active') && !gameScreen.classList.contains('hidden')) {
@@ -868,6 +1053,72 @@
                     button.setAttribute('aria-pressed', String(selected));
                 });
             } else classicGridChosen = false;
+            showGameScreen();
+            initNewGame();
+        }
+
+        function show3DGridSelection() {
+            currentMode = '3d';
+            classicGridChosen = false;
+            threeDGridChosen = false;
+            boardGenerationId++;
+            isGeneratingBoard = false;
+            cancel3DCubeDrag();
+            cancel3DRotationAnimation();
+            clearHeldRevealInputs();
+            stopTimer();
+            gameTimerPaused = false;
+            document.getElementById('logicGenerationStatus').classList.add('hidden');
+            document.getElementById('gameModeTitle').textContent = 'Démineur 3D';
+            document.getElementById('gameRankInfo').textContent = 'Choisis une forme et une taille';
+            document.getElementById('minesCountDisplay').textContent = '';
+            document.getElementById('timerDisplay').textContent = '';
+            document.getElementById('endGamePanel').classList.add('hidden');
+            document.getElementById('gameHud').classList.remove('game-ended', 'game-lost', 'game-won');
+            document.getElementById('gameBrandIcon').className = 'fa-solid fa-cube';
+            document.querySelectorAll('[data-3d-preset]').forEach(button => {
+                const selected = button.dataset['3dPreset'] === active3DPresetId;
+                button.setAttribute('aria-pressed', String(selected));
+                const preset = THREE_D_PRESETS[button.dataset['3dPreset']];
+                const caseCount = build3DCellLayout(preset).length;
+                const presetMineCount = Math.max(1, Math.round(caseCount * preset.density));
+                button.querySelector('small').textContent = preset.detail;
+                button.querySelector('[data-preset-stats]').textContent = `${caseCount} cases · ${presetMineCount} mines`;
+            });
+            showGameScreen();
+        }
+
+        function select3DGrid(presetId) {
+            if (!THREE_D_PRESETS[presetId]) return;
+            const gameScreen = document.getElementById('screenGame');
+            if (gameScreen.classList.contains('grid-selection-active') && !gameScreen.classList.contains('hidden')) {
+                const gameRankInfo = document.getElementById('gameRankInfo');
+                const choices = document.getElementById('threeDGridSelection');
+                transitionGridView([gameRankInfo, choices], () => {
+                    nextBoardRefreshMotion = 'grid';
+                    start3DMode(presetId);
+                });
+                return;
+            }
+            start3DMode(presetId);
+        }
+
+        function start3DMode(presetId = active3DPresetId) {
+            currentMode = '3d';
+            classicGridChosen = false;
+            threeDGridChosen = true;
+            active3DPresetId = THREE_D_PRESETS[presetId] ? presetId : 'cube5';
+            active3DPreset = THREE_D_PRESETS[active3DPresetId];
+            rebuild3DLayout(active3DPreset);
+            reset3DRotation();
+            const maxDimension = Math.max(THREE_D_DIMENSIONS.x, THREE_D_DIMENSIONS.y, THREE_D_DIMENSIONS.z);
+            boardCols = maxDimension;
+            boardRows = maxDimension;
+            mineCount = THREE_D_MINE_COUNT;
+            timeLimitSec = 0;
+            document.getElementById('gameModeTitle').textContent = 'Démineur 3D';
+            document.getElementById('gameRankInfo').textContent = `${active3DPreset.name} · ${THREE_D_CELL_LAYOUT.length} cases · ${THREE_D_MINE_COUNT} mines`;
+            document.getElementById('gameBrandIcon').className = `fa-solid ${active3DPreset.icon}`;
             showGameScreen();
             initNewGame();
         }
@@ -927,6 +1178,8 @@
         function returnToMenu() {
             boardGenerationId++;
             isGeneratingBoard = false;
+            cancel3DCubeDrag();
+            cancel3DRotationAnimation();
             stopTimer();
             gameTimerPaused = false;
             closeAllModals();
@@ -935,6 +1188,7 @@
 
         function initNewGame() {
             clearHeldRevealInputs();
+            cancel3DCubeDrag();
             const shouldAnimateBoard = animateNextBoardRefresh;
             const boardRefreshMotion = nextBoardRefreshMotion;
             animateNextBoardRefresh = false;
@@ -952,8 +1206,9 @@
             gameStarted = false;
             timeElapsed = 0;
             document.getElementById('boardWrapper').classList.remove('mine-impact');
+            document.getElementById('game3dArena').classList.remove('mine3d-impact', 'mine3d-secured');
             document.getElementById('gameHud').classList.remove('game-ended', 'game-lost', 'game-won');
-            document.getElementById('gameBrandIcon').className = 'fa-solid fa-bomb';
+            document.getElementById('gameBrandIcon').className = currentMode === '3d' ? `fa-solid ${active3DPreset.icon}` : 'fa-solid fa-bomb';
             document.getElementById('endGamePanel').classList.add('hidden');
             cancelRankTransition();
             document.getElementById('winCelebration').replaceChildren();
@@ -970,6 +1225,10 @@
                 }
                 board.push(row);
             }
+            board3d = currentMode === '3d'
+                ? THREE_D_CELL_LAYOUT.map(() => ({ mine: false, revealed: false, flagged: false, count: 0, playable: true }))
+                : [];
+            if (currentMode === '3d') update3DRotation();
             adjustTileSize();
             renderBoard();
             if (shouldAnimateBoard) {
@@ -1000,13 +1259,56 @@
                     }, 650);
                 }
             }
-            if (!activeModalId) document.getElementById(rovingCellId)?.focus({ preventScroll: true });
+            if (!activeModalId) {
+                if (currentMode === '3d') document.querySelector('#mine3dCube .mine3d-cell')?.focus({ preventScroll: true });
+                else document.getElementById(rovingCellId)?.focus({ preventScroll: true });
+            }
         }
 
         function adjustTileSize() {
             const wrapper = document.getElementById('boardWrapper');
             const arena = document.getElementById('screenGame');
             if (!wrapper || !arena || arena.classList.contains('hidden') || arena.classList.contains('grid-selection-active')) return;
+
+            if (currentMode === '3d') {
+                const viewportWidth = window.visualViewport ? window.visualViewport.width : window.innerWidth;
+                const viewportHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+                const bodyStyle = getComputedStyle(document.body);
+                const main = arena.closest('main');
+                const mainStyle = main ? getComputedStyle(main) : null;
+                const hud = document.getElementById('gameHud');
+                const hudStyle = getComputedStyle(hud);
+                const arenaStyle = getComputedStyle(document.getElementById('game3dArena'));
+                const rotationBar = document.querySelector('.mine3d-rotation-bar');
+                const cubeDisplay = document.querySelector('.mine3d-cube-display');
+                const arenaVerticalChrome = parseFloat(arenaStyle.paddingTop) + parseFloat(arenaStyle.paddingBottom) + parseFloat(arenaStyle.borderTopWidth) + parseFloat(arenaStyle.borderBottomWidth);
+                const arenaHorizontalChrome = parseFloat(arenaStyle.paddingLeft) + parseFloat(arenaStyle.paddingRight) + parseFloat(arenaStyle.borderLeftWidth) + parseFloat(arenaStyle.borderRightWidth);
+                const bodyVerticalPadding = parseFloat(bodyStyle.paddingTop) + parseFloat(bodyStyle.paddingBottom);
+                const bodyHorizontalPadding = parseFloat(bodyStyle.paddingLeft) + parseFloat(bodyStyle.paddingRight);
+                const mainVerticalPadding = mainStyle ? parseFloat(mainStyle.paddingTop) + parseFloat(mainStyle.paddingBottom) : 0;
+                const hudMarginBottom = parseFloat(hudStyle.marginBottom) || 0;
+                const displayGap = parseFloat(getComputedStyle(cubeDisplay).rowGap) || 0;
+                const bodyGap = parseFloat(bodyStyle.rowGap) || 0;
+                const availableHeight = viewportHeight - bodyVerticalPadding - bodyGap - mainVerticalPadding - hud.getBoundingClientRect().height - hudMarginBottom - arenaVerticalChrome - rotationBar.getBoundingClientRect().height - displayGap - 10;
+                const availablePanelWidth = Math.max(180, Math.min(520, arena.clientWidth - arenaHorizontalChrome));
+                const availableWidth = Math.min(440, availablePanelWidth, viewportWidth - bodyHorizontalPadding - arenaHorizontalChrome);
+                const viewportSize = Math.max(180, Math.min(availableWidth, availableHeight));
+                const gap = 3;
+                const maxCubeSize = (viewportSize - 12) / 2.15;
+                const maxDimension = Math.max(THREE_D_DIMENSIONS.x, THREE_D_DIMENSIONS.y, THREE_D_DIMENSIONS.z);
+                const cellSize = Math.max(8, Math.min(50, (maxCubeSize - gap * (maxDimension - 1) - 2) / maxDimension));
+                const pitch = cellSize + gap;
+                const cubeSize = maxDimension * pitch;
+                const cube = document.getElementById('mine3dCube');
+                document.getElementById('mine3dViewport').style.width = `${viewportSize}px`;
+                cube.style.setProperty('--mine3d-cell-size', `${cellSize}px`);
+                cube.style.setProperty('--mine3d-cell-gap', `${gap}px`);
+                cube.style.setProperty('--mine3d-pitch', `${pitch}px`);
+                cube.style.setProperty('--mine3d-cube-size', `${cubeSize}px`);
+                position3DBoardCells();
+                update3DRotation();
+                return;
+            }
 
             const viewportWidth = window.visualViewport ? window.visualViewport.width : window.innerWidth;
             const viewportHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
@@ -1248,6 +1550,10 @@
         }
 
         function renderBoard() {
+            if (currentMode === '3d') {
+                render3DBoard();
+                return;
+            }
             const gb = document.getElementById('gameBoard');
             gb.style.gridTemplateColumns = `repeat(${boardCols}, var(--tile-size))`;
             const boardSize = `${boardRows}x${boardCols}`;
@@ -1319,6 +1625,731 @@
                     if (cellEl.style.color !== numberColor) cellEl.style.color = numberColor;
                 }
             }
+        }
+
+        const THREE_D_FACES = [
+            { id: 'front', label: 'face avant', normal: [0, 0, 1], rotation: '' },
+            { id: 'back', label: 'face arrière', normal: [0, 0, -1], rotation: 'rotateY(180deg)' },
+            { id: 'right', label: 'face droite', normal: [1, 0, 0], rotation: 'rotateY(90deg)' },
+            { id: 'left', label: 'face gauche', normal: [-1, 0, 0], rotation: 'rotateY(-90deg)' },
+            { id: 'top', label: 'face supérieure', normal: [0, 1, 0], rotation: 'rotateX(90deg)' },
+            { id: 'bottom', label: 'face inférieure', normal: [0, -1, 0], rotation: 'rotateX(-90deg)' }
+        ];
+        const THREE_D_FACE_BY_ID = new Map(THREE_D_FACES.map(face => [face.id, face]));
+        let THREE_D_CELL_LAYOUT = [];
+        let THREE_D_CELL_NEIGHBORS = new Map();
+        let THREE_D_CELL_BY_KEY = new Map();
+        // Case centers up to √2 apart include diagonal contacts across the folded surface.
+        const THREE_D_NEIGHBOR_DISTANCE_SQUARED = 2.000001;
+
+        function create3DPresetVoxels(preset) {
+            const [sizeX, sizeY, sizeZ] = preset.dimensions;
+            const voxels = [];
+            if (preset.kind === 'box') {
+                for (let x = 0; x < sizeX; x++) for (let y = 0; y < sizeY; y++) for (let z = 0; z < sizeZ; z++) voxels.push([x, y, z]);
+            } else if (preset.kind === 'pyramid') {
+                for (let y = 0; y < sizeY; y++) {
+                    const width = sizeX - y * 2;
+                    const start = Math.floor((sizeX - width) / 2);
+                    for (let x = start; x < start + width; x++) for (let z = start; z < start + width; z++) voxels.push([x, y, z]);
+                }
+            } else if (preset.kind === 'bomb') {
+                const center = 3;
+                for (let x = 0; x < 7; x++) for (let y = 0; y < 7; y++) for (let z = 0; z < 7; z++) {
+                    if ((x - center) ** 2 + (y - center) ** 2 + (z - center) ** 2 <= 10) voxels.push([x, y, z]);
+                }
+                voxels.push([3, 7, 3], [4, 7, 3], [4, 8, 3]);
+            } else if (preset.kind === 'heart') {
+                const rows = ['..##..##..', '.########.', '##########', '##########', '.########.', '..######..', '...####...', '....##....'];
+                for (let row = 0; row < rows.length; row++) for (let x = 0; x < rows[row].length; x++) {
+                    if (rows[row][x] !== '#') continue;
+                    const y = sizeY - 1 - row;
+                    for (let z = 0; z < sizeZ; z++) voxels.push([x, y, z]);
+                }
+            }
+            return voxels;
+        }
+
+        function build3DCellLayout(preset) {
+            const [sizeX, sizeY, sizeZ] = preset.dimensions;
+            const voxels = create3DPresetVoxels(preset);
+            const occupied = new Set(voxels.map(([x, y, z]) => `${x},${y},${z}`));
+            const layout = [];
+            const hasVoxel = (x, y, z) => occupied.has(`${x},${y},${z}`);
+            for (const [x, y, z] of voxels) {
+                const faceCoords = {
+                    front: [sizeY - 1 - y, x], back: [sizeY - 1 - y, sizeX - 1 - x],
+                    right: [sizeY - 1 - y, sizeZ - 1 - z], left: [sizeY - 1 - y, z],
+                    top: [sizeZ - 1 - z, x], bottom: [z, x]
+                };
+                const center = [x - (sizeX - 1) / 2, y - (sizeY - 1) / 2, z - (sizeZ - 1) / 2];
+                for (const faceInfo of THREE_D_FACES) {
+                    const [dx, dy, dz] = faceInfo.normal;
+                    if (hasVoxel(x + dx, y + dy, z + dz)) continue;
+                    const [row, col] = faceCoords[faceInfo.id];
+                    const position = [center[0] + dx * .5, center[1] + dy * .5, center[2] + dz * .5];
+                    layout.push({ faceId: faceInfo.id, faceLabel: faceInfo.label, row, col, voxel: [x, y, z], position, rotation: faceInfo.rotation });
+                }
+            }
+            const faceOrder = new Map(THREE_D_FACES.map((face, index) => [face.id, index]));
+            layout.sort((a, b) => faceOrder.get(a.faceId) - faceOrder.get(b.faceId) || a.row - b.row || a.col - b.col);
+            return layout.map((cell, index) => ({
+                ...cell,
+                index,
+                key: `${cell.faceId}:${cell.row}:${cell.col}:${cell.voxel.join(',')}`
+            }));
+        }
+
+        function rebuild3DLayout(preset) {
+            const [x, y, z] = preset.dimensions;
+            THREE_D_DIMENSIONS = { x, y, z };
+            THREE_D_CELL_LAYOUT = build3DCellLayout(preset);
+            THREE_D_CELL_BY_KEY = new Map(THREE_D_CELL_LAYOUT.map(cell => [
+                cell.key, cell
+            ]));
+            THREE_D_CELL_NEIGHBORS = new Map();
+            for (const cell of THREE_D_CELL_LAYOUT) {
+                const [cx, cy, cz] = cell.position;
+                const neighbors = [];
+                for (const candidate of THREE_D_CELL_LAYOUT) {
+                    if (candidate === cell) continue;
+                    const [x2, y2, z2] = candidate.position;
+                    const distanceSquared = (cx - x2) ** 2 + (cy - y2) ** 2 + (cz - z2) ** 2;
+                    if (distanceSquared <= THREE_D_NEIGHBOR_DISTANCE_SQUARED) neighbors.push(candidate);
+                }
+                THREE_D_CELL_NEIGHBORS.set(cell.key, neighbors);
+            }
+            THREE_D_MINE_COUNT = Math.max(1, Math.round(THREE_D_CELL_LAYOUT.length * preset.density));
+        }
+
+        function get3DCell(cellKey) {
+            const position = THREE_D_CELL_BY_KEY.get(cellKey);
+            return position ? board3d[position.index] || null : null;
+        }
+
+        function is3DBoardLogicallySolvable(startCellKey) {
+            const inferredMines = new Set();
+            const revealed = new Set();
+            const reveal = initialId => {
+                const stack = [initialId];
+                while (stack.length) {
+                    const id = stack.pop();
+                    if (revealed.has(id) || inferredMines.has(id)) continue;
+                    const position = THREE_D_CELL_BY_KEY.get(id);
+                    const cell = position && get3DCell(id);
+                    if (!cell || !cell.playable || cell.mine) continue;
+                    revealed.add(id);
+                    if (cell.count === 0) {
+                        for (const neighbor of THREE_D_CELL_NEIGHBORS.get(id) || []) {
+                            stack.push(neighbor.key);
+                        }
+                    }
+                }
+            };
+            reveal(startCellKey);
+
+            const safeCellCount = THREE_D_CELL_LAYOUT.length - THREE_D_MINE_COUNT;
+            while (revealed.size < safeCellCount) {
+                const constraints = [];
+                const unknownCells = [];
+                for (const id of revealed) {
+                    const position = THREE_D_CELL_BY_KEY.get(id);
+                    const cell = position && get3DCell(id);
+                    if (!cell) return false;
+                    let remaining = cell.count;
+                    const hidden = new Set();
+                    for (const neighbor of THREE_D_CELL_NEIGHBORS.get(id) || []) {
+                        const neighborId = neighbor.key;
+                        if (inferredMines.has(neighborId)) remaining--;
+                        else if (!revealed.has(neighborId)) hidden.add(neighborId);
+                    }
+                    if (remaining < 0 || remaining > hidden.size) return false;
+                    if (hidden.size) constraints.push({ cells: hidden, remaining });
+                    else if (remaining !== 0) return false;
+                }
+
+                for (const position of THREE_D_CELL_LAYOUT) {
+                    const id = position.key;
+                    if (!revealed.has(id) && !inferredMines.has(id)) unknownCells.push(id);
+                }
+                const remainingGlobalMines = THREE_D_MINE_COUNT - inferredMines.size;
+                if (remainingGlobalMines < 0 || remainingGlobalMines > unknownCells.length) return false;
+
+                const safe = new Set();
+                const mines = new Set();
+                if (remainingGlobalMines === 0) for (const id of unknownCells) safe.add(id);
+                if (remainingGlobalMines === unknownCells.length) for (const id of unknownCells) mines.add(id);
+                for (const constraint of constraints) {
+                    if (constraint.remaining === 0) for (const id of constraint.cells) safe.add(id);
+                    if (constraint.remaining === constraint.cells.size) for (const id of constraint.cells) mines.add(id);
+                }
+
+                for (let i = 0; i < constraints.length; i++) for (let j = 0; j < constraints.length; j++) {
+                    if (i === j) continue;
+                    const a = constraints[i], b = constraints[j];
+                    if (a.cells.size >= b.cells.size) continue;
+                    let subset = true;
+                    for (const id of a.cells) if (!b.cells.has(id)) { subset = false; break; }
+                    if (!subset) continue;
+                    const difference = new Set([...b.cells].filter(id => !a.cells.has(id)));
+                    const count = b.remaining - a.remaining;
+                    if (count < 0 || count > difference.size) return false;
+                    if (count === 0) for (const id of difference) safe.add(id);
+                    if (count === difference.size) for (const id of difference) mines.add(id);
+                }
+
+                let progressed = false;
+                for (const id of mines) {
+                    if (revealed.has(id)) return false;
+                    const position = THREE_D_CELL_BY_KEY.get(id);
+                    const cell = position && get3DCell(id);
+                    if (!cell?.mine) return false;
+                    if (!inferredMines.has(id)) { inferredMines.add(id); progressed = true; }
+                }
+                for (const id of safe) {
+                    if (inferredMines.has(id)) return false;
+                    if (revealed.has(id)) continue;
+                    const position = THREE_D_CELL_BY_KEY.get(id);
+                    const cell = position && get3DCell(id);
+                    if (!cell || cell.mine) return false;
+                    reveal(id);
+                    if (revealed.has(id)) progressed = true;
+                }
+                if (!progressed) return false;
+            }
+            return true;
+        }
+
+        function get3DViewDirection() {
+            const x = cubeRotationX * Math.PI / 180;
+            const y = cubeRotationY * Math.PI / 180;
+            const sinX = Math.sin(x), cosX = Math.cos(x), sinY = Math.sin(y), cosY = Math.cos(y);
+            return [-sinY * cosX, sinX, cosY * cosX];
+        }
+
+        function is3DCellFacingCamera(position, viewDirection) {
+            const face = THREE_D_FACE_BY_ID.get(position.faceId);
+            if (!face) return false;
+            const normal = [face.normal[0], -face.normal[1], face.normal[2]];
+            return normal[0] * viewDirection[0] + normal[1] * viewDirection[1] + normal[2] * viewDirection[2] > .02;
+        }
+
+        function update3DRotation(deferFaceState = false) {
+            const cube = document.getElementById('mine3dCube');
+            if (!cube) return;
+            cube.style.transform = `translate(-50%, -50%) rotateX(${cubeRotationX}deg) rotateY(${cubeRotationY}deg)`;
+            if (deferFaceState) {
+                is3DRotationAnimating = true;
+                cube.style.pointerEvents = 'none';
+                cube.querySelectorAll('.mine3d-cell').forEach(cell => { cell.tabIndex = -1; });
+                if (rotationUnlockTimer !== null) clearTimeout(rotationUnlockTimer);
+                rotationUnlockTimer = setTimeout(finish3DRotation, 600);
+                return;
+            }
+            if (is3DRotationAnimating) return;
+            const focusedCell = document.activeElement instanceof Element ? document.activeElement.closest('.mine3d-cell') : null;
+            const viewDirection = get3DViewDirection();
+            let firstVisibleCell = null;
+            const cells = [...cube.querySelectorAll('.mine3d-cell')];
+            cells.forEach(cell => {
+                const position = THREE_D_CELL_LAYOUT[Number(cell.dataset.layoutIndex)];
+                const isVisible = !!position && is3DCellFacingCamera(position, viewDirection);
+                cell.inert = !isVisible;
+                cell.setAttribute('aria-hidden', String(!isVisible));
+            });
+            const actuallyVisible = new Set();
+            const gameScreen = document.getElementById('screenGame');
+            const canCheckPointerVisibility = !activeModalId &&
+                !document.querySelector('[id$="Modal"].modal-closing') &&
+                !gameScreen.classList.contains('hidden');
+            cells.forEach(cell => {
+                if (cell.inert) return;
+                if (!canCheckPointerVisibility) { actuallyVisible.add(cell); return; }
+                const probe = cell.querySelector('.mine3d-cell-probe');
+                if (!probe) return;
+                const rect = probe.getBoundingClientRect();
+                const hitCell = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)?.closest('.mine3d-cell');
+                if (hitCell === cell) actuallyVisible.add(cell);
+            });
+            cells.forEach(cell => {
+                if (!actuallyVisible.has(cell)) {
+                    cell.inert = true;
+                    cell.setAttribute('aria-hidden', 'true');
+                    return;
+                }
+                if (!firstVisibleCell) firstVisibleCell = cell;
+            });
+            const rovingCell = document.getElementById(roving3DCellId);
+            if (!rovingCell || rovingCell.inert) roving3DCellId = firstVisibleCell?.id || '';
+            cube.querySelectorAll('.mine3d-cell').forEach(cell => {
+                cell.tabIndex = cell.id === roving3DCellId ? 0 : -1;
+            });
+            if (focusedCell?.inert) {
+                document.getElementById(roving3DCellId)?.focus({ preventScroll: true });
+            }
+        }
+
+        function finish3DRotation() {
+            if (rotationUnlockTimer !== null) clearTimeout(rotationUnlockTimer);
+            rotationUnlockTimer = null;
+            if (!is3DRotationAnimating) return;
+            is3DRotationAnimating = false;
+            const cube = document.getElementById('mine3dCube');
+            if (cube) cube.style.pointerEvents = '';
+            update3DRotation();
+        }
+
+        function cancel3DRotationAnimation() {
+            if (rotationUnlockTimer !== null) clearTimeout(rotationUnlockTimer);
+            rotationUnlockTimer = null;
+            is3DRotationAnimating = false;
+            const cube = document.getElementById('mine3dCube');
+            if (cube) cube.style.pointerEvents = '';
+        }
+
+        function cancel3DCubeDrag() {
+            if (cubeDragState?.longPressTimer) clearTimeout(cubeDragState.longPressTimer);
+            cubeDragState = null;
+            document.getElementById('mine3dViewport')?.classList.remove('is-dragging');
+            document.getElementById('mine3dCube')?.classList.remove('is-dragging');
+        }
+
+        function reset3DRotation() {
+            cubeRotationX = -24;
+            cubeRotationY = -34;
+            cancel3DRotationAnimation();
+            const cube = document.getElementById('mine3dCube');
+            if (!cube) return;
+            const previousTransition = cube.style.transition;
+            cube.style.transition = 'none';
+            update3DRotation();
+            void cube.offsetWidth;
+            cube.style.transition = previousTransition;
+        }
+
+        function rotate3DCube(direction) {
+            if (direction === 'left') cubeRotationY -= 90;
+            else if (direction === 'right') cubeRotationY += 90;
+            else if (direction === 'up') cubeRotationX -= 90;
+            else if (direction === 'down') cubeRotationX += 90;
+            update3DRotation(true);
+        }
+
+        function snap3DRotation() {
+            const snappedX = Math.round(cubeRotationX / 90) * 90;
+            const snappedY = Math.round(cubeRotationY / 90) * 90;
+            if (snappedX === cubeRotationX && snappedY === cubeRotationY) return;
+            cubeRotationX = snappedX;
+            cubeRotationY = snappedY;
+            update3DRotation(true);
+        }
+
+        function render3DBoard() {
+            const cube = document.getElementById('mine3dCube');
+            if (!cube) return;
+            if (cube.dataset.preset !== active3DPresetId) {
+                cube.replaceChildren();
+                const fragment = document.createDocumentFragment();
+                for (const position of THREE_D_CELL_LAYOUT) {
+                    const cell = document.createElement('button');
+                    cell.type = 'button';
+                    cell.className = 'tile tile-hidden mine3d-cell';
+                    cell.id = `cell-3d-${position.index}`;
+                    cell.dataset.cellKey = position.key;
+                    cell.dataset.layoutIndex = String(position.index);
+                    cell.dataset.face = position.faceId;
+                    cell.dataset.row = String(position.row);
+                    cell.dataset.col = String(position.col);
+                    cell.tabIndex = -1;
+                    const content = document.createElement('span');
+                    content.className = 'mine3d-cell-content';
+                    content.setAttribute('aria-hidden', 'true');
+                    const probe = document.createElement('span');
+                    probe.className = 'mine3d-cell-probe';
+                    probe.setAttribute('aria-hidden', 'true');
+                    cell.append(content, probe);
+                    fragment.appendChild(cell);
+                }
+                cube.appendChild(fragment);
+                cube.dataset.preset = active3DPresetId;
+                roving3DCellId = '';
+                cube.setAttribute('aria-label', `${active3DPreset.name}, ${THREE_D_CELL_LAYOUT.length} cases visibles`);
+            }
+
+            position3DBoardCells();
+            for (const position of THREE_D_CELL_LAYOUT) {
+                const { faceId, faceLabel, row, col } = position;
+                const data = get3DCell(position.key);
+                const cell = document.getElementById(`cell-3d-${position.index}`);
+                if (!cell) continue;
+                const classes = ['tile', 'mine3d-cell', data.revealed ? 'tile-revealed' : 'tile-hidden'];
+                if (data.justRevealed) classes.push('tile-pop');
+                if (data.justFlagged) classes.push('flag-pop');
+                if (data.revealed && data.mine) classes.push(gameWon ? 'mine-won' : 'bg-rose-500/20');
+                cell.className = classes.join(' ');
+                cell.setAttribute('aria-label', `${faceLabel}, case ${col + 1}, ${row + 1}, ${data.flagged ? 'drapeau posé' : data.revealed ? (data.mine ? 'mine' : data.count ? `${data.count} mines voisines` : 'case vide') : 'cachée'}`);
+                const content = data.revealed ? (data.mine ? 'mine' : data.count ? String(data.count) : '') : data.flagged ? 'flag' : '';
+                if (cell.dataset.content !== content) {
+                    const contentElement = cell.querySelector('.mine3d-cell-content');
+                    if (content === 'mine') contentElement.innerHTML = '<i class="fa-solid fa-bomb text-rose-500" aria-hidden="true"></i>';
+                    else if (content === 'flag') contentElement.innerHTML = '<i class="fa-solid fa-flag text-amber-400" aria-hidden="true"></i>';
+                    else contentElement.textContent = content;
+                    cell.dataset.content = content;
+                }
+                cell.style.color = data.revealed && !data.mine && data.count ? getNumberColor(data.count) : '';
+                data.justRevealed = false;
+                data.justFlagged = false;
+            }
+            update3DRotation();
+        }
+
+        function position3DBoardCells() {
+            const cube = document.getElementById('mine3dCube');
+            if (!cube) return;
+            const pitch = parseFloat(cube.style.getPropertyValue('--mine3d-pitch')) || 47;
+            for (const position of THREE_D_CELL_LAYOUT) {
+                const cell = document.getElementById(`cell-3d-${position.index}`);
+                if (!cell) continue;
+                const [x, y, z] = position.position;
+                cell.style.transform = `translate3d(${x * pitch}px, ${-y * pitch}px, ${z * pitch}px) translate(-50%, -50%) ${position.rotation}`;
+            }
+        }
+
+        async function seed3DBoard(safeCellKey, generationId) {
+            const safeCells = new Set([safeCellKey, ...(THREE_D_CELL_NEIGHBORS.get(safeCellKey) || []).map(cell => cell.key)]);
+            let attempt = 0;
+            while (generationId === boardGenerationId) {
+                for (const position of THREE_D_CELL_LAYOUT) {
+                    const cell = get3DCell(position.key);
+                    cell.mine = false;
+                    cell.count = 0;
+                }
+                const candidates = THREE_D_CELL_LAYOUT.filter(cell => !safeCells.has(cell.key));
+                for (let i = candidates.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+                }
+                for (const position of candidates.slice(0, THREE_D_MINE_COUNT)) get3DCell(position.key).mine = true;
+                for (const position of THREE_D_CELL_LAYOUT) {
+                    const cell = get3DCell(position.key);
+                    cell.count = (THREE_D_CELL_NEIGHBORS.get(position.key) || [])
+                        .filter(neighbor => get3DCell(neighbor.key)?.mine).length;
+                }
+                if (is3DBoardLogicallySolvable(safeCellKey)) return true;
+
+                attempt++;
+                if (attempt % 5 === 0) {
+                    const status = document.getElementById('logicGenerationStatus');
+                    status.querySelector('span').textContent = `Recherche d’une grille 3D résoluble sans deviner… (${attempt} essais)`;
+                }
+                await new Promise(resolve => setTimeout(resolve, 0));
+            }
+            return false;
+        }
+
+        function handle3DChording(cellKey) {
+            if (gameOver || isGeneratingBoard) return;
+            const cell = get3DCell(cellKey);
+            if (!cell?.playable || !cell.revealed || cell.count === 0) return;
+            const neighbors = THREE_D_CELL_NEIGHBORS.get(cellKey) || [];
+            const flagged = neighbors.filter(neighbor => get3DCell(neighbor.key)?.flagged).length;
+            if (flagged !== cell.count) return;
+
+            const candidates = neighbors
+                .map(neighbor => ({ neighbor, cell: get3DCell(neighbor.key) }))
+                .filter(({ cell: adjacent }) => adjacent?.playable && !adjacent.revealed && !adjacent.flagged);
+            const mineHit = candidates.find(({ cell: adjacent }) => adjacent.mine);
+            if (mineHit) {
+                triggerVibration([100, 50, 100]);
+                playSound('explode');
+                revealAllMines();
+                endGame(false, 'Explosion !');
+                return;
+            }
+
+            for (const { neighbor } of candidates) reveal3DCellArea(neighbor.key);
+            playSound('click');
+            renderBoard();
+            checkWinCondition();
+        }
+
+        async function handle3DCellClick(cellKey) {
+            if (gameOver || isGeneratingBoard) return;
+            let cell = get3DCell(cellKey);
+            if (!cell?.playable) return;
+            if (cell.revealed) {
+                handle3DChording(cellKey);
+                return;
+            }
+            if (cell.flagged) return;
+            if (!gameStarted) {
+                const generationId = boardGenerationId;
+                isGeneratingBoard = true;
+                const status = document.getElementById('logicGenerationStatus');
+                status.querySelector('span').textContent = 'Recherche d’une grille 3D résoluble sans deviner…';
+                status.classList.remove('hidden');
+                const generated = await seed3DBoard(cellKey, generationId);
+                if (generationId !== boardGenerationId) return;
+                isGeneratingBoard = false;
+                status.classList.add('hidden');
+                if (!generated) return;
+                cell = get3DCell(cellKey);
+                startTimer();
+            }
+            if (cell.mine) {
+                triggerVibration([100, 50, 100]);
+                playSound('explode');
+                revealAllMines();
+                endGame(false, 'Explosion !');
+                return;
+            }
+            triggerVibration(20);
+            playSound('click');
+            reveal3DCellArea(cellKey);
+            renderBoard();
+            checkWinCondition();
+        }
+
+        function toggle3DFlag(cellKey) {
+            if (gameOver || isGeneratingBoard) return;
+            const cell = get3DCell(cellKey);
+            if (!cell?.playable || cell.revealed || (!cell.flagged && flagsLeft <= 0)) return;
+            cell.flagged = !cell.flagged;
+            cell.justFlagged = cell.flagged;
+            flagsLeft += cell.flagged ? -1 : 1;
+            document.getElementById('minesCountDisplay').textContent = String(flagsLeft).padStart(2, '0');
+            playSound('flag');
+            triggerVibration(30);
+            renderBoard();
+        }
+
+        function reveal3DCellArea(startCellKey) {
+            const start = get3DCell(startCellKey);
+            if (!start?.playable || start.revealed || start.flagged) return;
+            const queue = [];
+            const enqueue = (cellKey, wave) => {
+                const cell = get3DCell(cellKey);
+                if (!cell?.playable || cell.revealed || cell.flagged) return;
+                cell.revealed = true;
+                cell.justRevealed = true;
+                cell.revealWave = wave;
+                queue.push({ cellKey, wave });
+            };
+            enqueue(startCellKey, 0);
+            for (let index = 0; index < queue.length; index++) {
+                const { cellKey, wave } = queue[index];
+                const cell = get3DCell(cellKey);
+                if (!cell || cell.count || cell.mine) continue;
+                for (const neighbor of THREE_D_CELL_NEIGHBORS.get(cellKey) || []) {
+                    enqueue(neighbor.key, wave + 1);
+                }
+            }
+        }
+
+        function init3DBoardInteractions() {
+            const viewport = document.getElementById('mine3dViewport');
+            const cube = document.getElementById('mine3dCube');
+            const handledMouseButtons = new Set();
+            const handledMouseButtonTimers = new Map();
+            let suppressedTouchCellId = null;
+            let suppressedTouchUntil = 0;
+            const findCell = event => {
+                const target = event.target instanceof Element ? event.target.closest('.mine3d-cell') : null;
+                return target && cube.contains(target) ? target : null;
+            };
+            cube.addEventListener('transitionend', event => {
+                if (event.target === cube && event.propertyName === 'transform') finish3DRotation();
+            });
+            const setRovingCell = (cell, focus = false) => {
+                if (!cell) return;
+                if (roving3DCellId !== cell.id || cell.tabIndex !== 0) {
+                    roving3DCellId = cell.id;
+                    cube.querySelectorAll('.mine3d-cell').forEach(item => {
+                        item.tabIndex = item === cell ? 0 : -1;
+                    });
+                }
+                if (focus && document.activeElement !== cell) cell.focus({ preventScroll: true });
+            };
+            const selectHoveredCell = event => {
+                if ((event.pointerType !== 'mouse' && event.pointerType !== 'pen') ||
+                    cubeDragState || is3DRotationAnimating || activeModalId) return;
+                const cell = findCell(event);
+                if (cell && (cell.id !== roving3DCellId || document.activeElement !== cell)) setRovingCell(cell, true);
+            };
+            viewport.addEventListener('pointerover', selectHoveredCell);
+            viewport.addEventListener('pointermove', selectHoveredCell);
+            const markMouseButtonHandled = button => {
+                const timer = handledMouseButtonTimers.get(button);
+                if (timer !== undefined) clearTimeout(timer);
+                handledMouseButtons.add(button);
+                handledMouseButtonTimers.set(button, setTimeout(() => {
+                    handledMouseButtons.delete(button);
+                    handledMouseButtonTimers.delete(button);
+                }, 500));
+            };
+            const actionForMouseButton = button => Object.keys(mouseBindings).find(name => mouseBindings[name] === button);
+            const perform = (action, cell) => {
+                if (!cell) return;
+                const cellKey = cell.dataset.cellKey;
+                if (action === 'restart') restartGame();
+                else if (action === 'flag') toggle3DFlag(cellKey);
+                else if (action === 'reveal') handle3DCellClick(cellKey);
+            };
+            viewport.addEventListener('pointerdown', event => {
+                if (is3DRotationAnimating) return;
+                const cell = findCell(event);
+                if (event.pointerType !== 'touch' && event.button !== 0) {
+                    if (!cell) return;
+                    event.preventDefault();
+                    markMouseButtonHandled(event.button);
+                    perform(actionForMouseButton(event.button) || (event.button === 2 ? 'flag' : null), cell);
+                    return;
+                }
+                if (cubeDragState) return;
+                cubeDragState = {
+                    pointerId: event.pointerId,
+                    pointerType: event.pointerType,
+                    button: event.button,
+                    cell,
+                    startX: event.clientX,
+                    startY: event.clientY,
+                    rotationX: cubeRotationX,
+                    rotationY: cubeRotationY,
+                    moved: false,
+                    longPressHandled: false,
+                    longPressTimer: null
+                };
+                if (event.pointerType === 'touch' && cell) {
+                    const pointerId = event.pointerId;
+                    cubeDragState.longPressTimer = setTimeout(() => {
+                        if (!cubeDragState || cubeDragState.pointerId !== pointerId || cubeDragState.moved) return;
+                        cubeDragState.longPressHandled = true;
+                        suppressedTouchCellId = cell.id;
+                        suppressedTouchUntil = performance.now() + 1000;
+                        perform('flag', cell);
+                    }, 480);
+                }
+                viewport.classList.add('is-dragging');
+                cube.classList.add('is-dragging');
+            });
+            document.addEventListener('pointermove', event => {
+                if (!cubeDragState || event.pointerId !== cubeDragState.pointerId) return;
+                const dx = event.clientX - cubeDragState.startX, dy = event.clientY - cubeDragState.startY;
+                const distance = Math.hypot(dx, dy);
+                if (distance > 8) cubeDragState.moved = true;
+                if (distance > 8 && cubeDragState.longPressTimer) {
+                    clearTimeout(cubeDragState.longPressTimer);
+                    cubeDragState.longPressTimer = null;
+                }
+                if (!cubeDragState.moved) return;
+                cubeRotationY = cubeDragState.rotationY + dx * .62;
+                cubeRotationX = cubeDragState.rotationX - dy * .62;
+                update3DRotation();
+            });
+            const finishDrag = event => {
+                if (!cubeDragState || event.pointerId !== cubeDragState.pointerId) return;
+                const state = cubeDragState;
+                if (state.longPressTimer) clearTimeout(state.longPressTimer);
+                if (event.type === 'pointerup' && state.pointerType === 'touch' && !state.moved && !state.longPressHandled) {
+                    perform('reveal', state.cell);
+                } else if (event.type === 'pointerup' && state.pointerType !== 'touch' && !state.moved) {
+                    perform(actionForMouseButton(state.button) || 'reveal', state.cell);
+                }
+                if (state.pointerType !== 'touch') markMouseButtonHandled(state.button);
+                else if (event.type === 'pointerup' || state.longPressHandled) markMouseButtonHandled(0);
+                cubeDragState = null;
+                viewport.classList.remove('is-dragging');
+                cube.classList.remove('is-dragging');
+                if (state.moved) snap3DRotation();
+            };
+            document.addEventListener('pointerup', finishDrag);
+            document.addEventListener('pointercancel', finishDrag);
+            cube.addEventListener('click', event => {
+                const cell = findCell(event);
+                if (!cell) return;
+                if (event.detail > 0 && handledMouseButtons.has(event.button)) {
+                    event.preventDefault();
+                    return;
+                }
+                if (event.detail === 0) perform(actionForMouseButton(event.button) || 'reveal', cell);
+            });
+            cube.addEventListener('focusin', event => {
+                const cell = findCell(event);
+                if (cell) setRovingCell(cell);
+            });
+            cube.addEventListener('contextmenu', event => {
+                event.preventDefault();
+                const cell = findCell(event);
+                if (!cell || handledMouseButtons.has(2) ||
+                    (suppressedTouchCellId === cell.id && performance.now() < suppressedTouchUntil)) return;
+                markMouseButtonHandled(2);
+                perform(actionForMouseButton(2) || 'flag', cell);
+            });
+            cube.addEventListener('auxclick', event => {
+                const cell = findCell(event);
+                if (!cell) return;
+                event.preventDefault();
+                if (handledMouseButtons.has(event.button)) return;
+                markMouseButtonHandled(event.button);
+                const action = actionForMouseButton(event.button);
+                if (action) perform(action, cell);
+            });
+            document.addEventListener('keydown', event => {
+                if (event.defaultPrevented || currentMode !== '3d' || activeModalId || is3DRotationAnimating ||
+                    document.getElementById('screenGame').classList.contains('hidden')) return;
+                const target = event.target instanceof Element ? event.target : null;
+                const arena = document.getElementById('game3dArena');
+                if (!target || !arena?.contains(target) || target.closest('input, textarea, select, [contenteditable="true"]')) return;
+                const focusedCell = findCell(event);
+                const cell = focusedCell || document.getElementById(roving3DCellId);
+                const action = hasShortcutModifier(event) ? null : Object.keys(keyBindings).find(name => isControlBindingPressed(name, event)) || null;
+                if (action) {
+                    // Enter and Space keep their native activation on the cube controls.
+                    if (!focusedCell && (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar')) return;
+                    if (!cell) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (event.repeat) return;
+                    if (action === 'restart') restartGame();
+                    else perform(action, cell);
+                    return;
+                }
+                if (!focusedCell) return;
+                const rotation = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[event.key];
+                if (rotation && event.shiftKey) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    rotate3DCube(rotation);
+                    return;
+                }
+                const direction = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.key];
+                if (direction) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const currentRect = cell.getBoundingClientRect();
+                    const currentCenter = [currentRect.left + currentRect.width / 2, currentRect.top + currentRect.height / 2];
+                    const nextCell = [...cube.querySelectorAll('.mine3d-cell:not([inert])')]
+                        .filter(candidate => candidate !== cell)
+                        .map(candidate => {
+                            const rect = candidate.getBoundingClientRect();
+                            const dx = rect.left + rect.width / 2 - currentCenter[0];
+                            const dy = rect.top + rect.height / 2 - currentCenter[1];
+                            const along = dx * direction[0] + dy * direction[1];
+                            const across = Math.abs(dx * direction[1] - dy * direction[0]);
+                            return { candidate, score: along > 1 ? along + across * 1.5 : Infinity };
+                        })
+                        .filter(candidate => Number.isFinite(candidate.score))
+                        .sort((a, b) => a.score - b.score)[0]?.candidate;
+                    if (nextCell) setRovingCell(nextCell, true);
+                }
+            });
+            document.querySelectorAll('[data-cube-rotate]').forEach(button => button.addEventListener('click', () => rotate3DCube(button.dataset.cubeRotate)));
+            document.getElementById('mine3dRotationReset').addEventListener('click', () => {
+                if (cubeRotationX === -24 && cubeRotationY === -34) return;
+                cubeRotationX = -24;
+                cubeRotationY = -34;
+                update3DRotation(true);
+            });
         }
 
         function initBoardInteractions() {
@@ -1554,7 +2585,7 @@
 
         function getNumberColor(num) {
             const colors = { 1: '#397eae', 2: '#438467', 3: '#c45454', 4: '#8066a5', 5: '#ba7445', 6: '#378e90', 7: '#ae668e', 8: '#637487' };
-            return colors[num] || '#fff';
+            return colors[num] || (num > 8 ? `hsl(${(num * 31) % 360} 72% 73%)` : '#fff');
         }
 
         async function handleCellClick(r, c) {
@@ -1703,6 +2734,13 @@
         }
 
         function revealAllMines() {
+            if (currentMode === '3d') {
+                for (const cell of board3d) {
+                    if (cell.mine) cell.revealed = true;
+                }
+                renderBoard();
+                return;
+            }
             for (let r = 0; r < boardRows; r++) {
                 for (let c = 0; c < boardCols; c++) {
                     if (board[r][c].mine) board[r][c].revealed = true;
@@ -1726,6 +2764,14 @@
         }
 
         function checkWinCondition() {
+            if (currentMode === '3d') {
+                const won = board3d.every(cell => !cell.playable || cell.mine || cell.revealed);
+                if (won) {
+                    playSound('win');
+                    endGame(true, `${active3DPreset.name} sécurisé !`);
+                }
+                return;
+            }
             let won = true;
             for (let r = 0; r < boardRows; r++) {
                 for (let c = 0; c < boardCols; c++) {
@@ -1750,7 +2796,9 @@
             gameState.stats.gamesPlayed++;
             gameState.stats.totalTime += timeElapsed;
             gameState.stats.timedGames++;
-            gameState.stats.revealedCells += board.reduce((total, row) => total + row.filter(cell => cell.revealed && !cell.mine).length, 0);
+            gameState.stats.revealedCells += currentMode === '3d'
+                ? board3d.filter(cell => cell.playable && cell.revealed && !cell.mine).length
+                : board.reduce((total, row) => total + row.filter(cell => cell.revealed && !cell.mine).length, 0);
             const modeStats = gameState.stats.modes[currentMode] || (gameState.stats.modes[currentMode] = { played: 0, wins: 0 });
             modeStats.played++;
             if (won) {
@@ -1759,9 +2807,12 @@
                 if (gameState.stats.bestTime == null || timeElapsed < gameState.stats.bestTime) {
                     gameState.stats.bestTime = timeElapsed;
                 }
+                const recordGrid = currentMode === '3d'
+                    ? active3DPresetId
+                    : `${boardCols}x${boardRows}`;
                 const recordKey = currentMode === 'daily'
                     ? `daily:${activeDailyDateKey || getDailyDateKey()}:${boardCols}x${boardRows}:${mineCount}`
-                    : currentMode + ':' + boardCols + 'x' + boardRows + ':' + mineCount;
+                    : currentMode + ':' + recordGrid + ':' + mineCount;
                 const oldRecord = gameState.stats.records[recordKey];
                 if (oldRecord == null || timeElapsed < oldRecord) gameState.stats.records[recordKey] = timeElapsed;
             }
@@ -1780,7 +2831,7 @@
             }
 
             saveGameData();
-            if (!rankChange) updateHeaderDisplay();
+            updateHeaderDisplay();
             showEndGameBanner(won, titleMsg, rankChange);
         }
 
@@ -1788,7 +2839,16 @@
             const gameHud = document.getElementById('gameHud');
             const endGamePanel = document.getElementById('endGamePanel');
             closeAllModals();
-            if (!won) playMineImpact();
+            if (currentMode === '3d') {
+                const arena = document.getElementById('game3dArena');
+                if (won) arena.classList.add('mine3d-secured');
+                else {
+                    arena.classList.remove('mine3d-impact');
+                    void arena.offsetWidth;
+                    arena.classList.add('mine3d-impact');
+                    setTimeout(() => arena.classList.remove('mine3d-impact'), 520);
+                }
+            } else if (!won) playMineImpact();
 
             gameHud.classList.remove('game-lost', 'game-won');
             gameHud.classList.add('game-ended', won ? 'game-won' : 'game-lost');
@@ -1808,10 +2868,46 @@
             const wasVisible = transition && !transition.classList.contains('hidden');
             if (transition) {
                 transition.classList.add('hidden');
-                transition.classList.remove('is-active', 'is-leaving', 'is-arriving', 'is-exiting');
+                transition.classList.remove('is-active', 'is-leaving', 'is-arriving', 'is-exiting', 'is-ready');
             }
+            document.getElementById('rankTransitionContinue')?.removeAttribute('disabled');
+            document.getElementById('rankTransitionMenu')?.removeAttribute('disabled');
             document.body.classList.remove('rank-transition-active');
             if (wasVisible) updateHeaderDisplay();
+        }
+
+        function closeRankTransition(afterClose) {
+            const transition = document.getElementById('rankTransition');
+            if (!transition || transition.classList.contains('hidden') || transition.classList.contains('is-exiting')) return;
+
+            rankTransitionTimers.forEach(clearTimeout);
+            rankTransitionTimers = [];
+            transition.classList.add('is-exiting');
+            document.getElementById('rankTransitionContinue').disabled = true;
+            document.getElementById('rankTransitionMenu').disabled = true;
+            const runId = rankTransitionRunId;
+            const timer = setTimeout(() => {
+                rankTransitionTimers = rankTransitionTimers.filter(item => item !== timer);
+                if (runId !== rankTransitionRunId) return;
+
+                transition.classList.add('hidden');
+                transition.classList.remove('is-active', 'is-leaving', 'is-arriving', 'is-exiting', 'is-ready');
+                document.body.classList.remove('rank-transition-active');
+                rankTransitionRunId++;
+                rankTransitionTimers.forEach(clearTimeout);
+                rankTransitionTimers = [];
+                updateHeaderDisplay();
+                afterClose();
+            }, window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 80 : 260);
+            rankTransitionTimers.push(timer);
+        }
+
+        function continueAfterRankUp() {
+            closeRankTransition(startRankedMatch);
+        }
+
+        function returnToMenuFromRankUp() {
+            closeRankTransition(returnToMenu);
         }
 
         function startRankTransition(rankChange) {
@@ -1819,13 +2915,23 @@
             const transition = document.getElementById('rankTransition');
             const currentEmblem = document.getElementById('rankTransitionCurrent');
             const nextEmblem = document.getElementById('rankTransitionNext');
+            const nextRank = RANKS[rankChange.tier];
             const runId = rankTransitionRunId;
             const tierNumber = rankChange.tier + 1;
+            const formatTime = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
             document.getElementById('rankTransitionCurrentName').textContent = rankChange.previous;
             document.getElementById('rankTransitionCurrentTier').textContent = `PALIER ${tierNumber - 1} / ${RANKS.length}`;
             document.getElementById('rankTransitionNextName').textContent = rankChange.next;
             document.getElementById('rankTransitionNextTier').textContent = `PALIER ${tierNumber} / ${RANKS.length}`;
+            document.getElementById('rankTransitionCurrentDivision').textContent = rankChange.previous.split(' ').pop();
+            document.getElementById('rankTransitionNextDivision').textContent = rankChange.next.split(' ').pop();
+            document.getElementById('rankTransitionTime').textContent = `${timeElapsed} s`;
+            document.getElementById('rankTransitionMargin').textContent = `+${RANKS[rankChange.tier - 1].timeLimit - timeElapsed} s`;
+            document.getElementById('rankTransitionNextChallenge').textContent =
+                `Prochain défi · ${nextRank.cols} × ${nextRank.rows} · ${nextRank.mines} mines · ${formatTime(nextRank.timeLimit)} max`;
+            document.getElementById('rankTransitionContinue').disabled = false;
+            document.getElementById('rankTransitionMenu').disabled = false;
             const setRankBadge = (emblem, rankName) => {
                 const badge = RANK_BADGES.find(item => rankName.startsWith(item.prefix)) || RANK_BADGES[0];
                 emblem.style.setProperty('--rank-glow', badge.glow);
@@ -1837,7 +2943,7 @@
             const currentBadge = setRankBadge(currentEmblem, rankChange.previous);
             const nextBadge = setRankBadge(nextEmblem, rankChange.next);
             transition.style.setProperty('--rank-transition-accent', `rgb(${currentBadge.glow})`);
-            transition.classList.remove('is-active', 'is-leaving', 'is-arriving', 'is-exiting');
+            transition.classList.remove('is-active', 'is-leaving', 'is-arriving', 'is-exiting', 'is-ready');
             currentEmblem.classList.remove('is-leaving');
             nextEmblem.classList.remove('is-arriving');
             document.body.classList.add('rank-transition-active');
@@ -1854,38 +2960,17 @@
                 }, delay);
                 rankTransitionTimers.push(timer);
             };
-            const finish = () => {
-                transition.classList.add('is-exiting');
-                schedule(360, () => {
-                    transition.classList.add('hidden');
-                    transition.classList.remove('is-active', 'is-leaving', 'is-arriving', 'is-exiting');
-                    document.body.classList.remove('rank-transition-active');
-                    rankTransitionRunId++;
-                    rankTransitionTimers.forEach(clearTimeout);
-                    rankTransitionTimers = [];
-                    updateHeaderDisplay();
-                    startRankedMatch();
-                });
-            };
-
-            if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-                transition.style.setProperty('--rank-transition-accent', `rgb(${nextBadge.glow})`);
-                schedule(80, () => {
-                    currentEmblem.classList.add('is-leaving');
-                    transition.classList.add('is-arriving');
-                    nextEmblem.classList.add('is-arriving');
-                });
-                schedule(700, finish);
-                return;
-            }
-
-            schedule(420, () => {
+            const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+            schedule(prefersReducedMotion ? 40 : 420, () => {
                 currentEmblem.classList.add('is-leaving');
                 transition.style.setProperty('--rank-transition-accent', `rgb(${nextBadge.glow})`);
                 transition.classList.add('is-arriving');
                 nextEmblem.classList.add('is-arriving');
             });
-            schedule(2100, finish);
+            schedule(prefersReducedMotion ? 380 : 1480, () => {
+                transition.classList.add('is-ready');
+                document.getElementById('rankTransitionContinue').focus({ preventScroll: true });
+            });
         }
 
         function celebrateWin() {
@@ -1912,6 +2997,7 @@
             closeAllModals();
             if (currentMode === 'classic') startGameMode('classic', classicDifficulty);
             else if (currentMode === 'ranked') startRankedMatch();
+            else if (currentMode === '3d') start3DMode(active3DPresetId);
             else { showGameScreen(); initNewGame(); }
         }
 
@@ -2208,7 +3294,7 @@
 
             document.getElementById('statsCellsRevealed').textContent = stats.revealedCells.toLocaleString('fr-FR');
 
-            const modeNames = { classic: 'Classique', ranked: 'Classée', custom: 'Sur mesure', daily: 'Défi du jour' };
+            const modeNames = { classic: 'Classique', ranked: 'Classée', custom: 'Sur mesure', '3d': 'Démineur 3D', daily: 'Défi du jour' };
             const modeList = document.getElementById('statsModeBreakdown');
             modeList.replaceChildren();
             const modeEntries = Object.entries(modeNames).map(([mode, label]) => ({
@@ -2315,6 +3401,10 @@
         function openModal(id) {
             const modal = document.getElementById(id);
             if (!modal) return;
+            if (id === 'helpModal') {
+                updateHelpGuide();
+                renderRankLadder();
+            }
             const returnFocusTarget = activeModalId && activeModalId !== id ? previouslyFocusedElement : null;
             if (activeModalId && activeModalId !== id) closeAllModals();
             document.querySelectorAll('[id$="Modal"].modal-closing').forEach(finishModalClose);
@@ -2370,7 +3460,13 @@
             const finish = event => {
                 if (event && (event.target !== modal || event.propertyName !== 'opacity')) return;
                 finishModalClose(modal);
-                if (!activeModalId) resumeGameTimer();
+                if (!activeModalId) {
+                    resumeGameTimer();
+                    const gameScreen = document.getElementById('screenGame');
+                    if (currentMode === '3d' && !gameScreen.classList.contains('hidden')) {
+                        requestAnimationFrame(() => update3DRotation());
+                    }
+                }
             };
             modal._modalTransitionEnd = finish;
             modal.addEventListener('transitionend', finish);
@@ -2380,28 +3476,21 @@
         function updateKeyboardHelp() {
             const help = document.getElementById('keyboardHelpText');
             if (!help || !keyBindings) return;
-            const icon = help.querySelector('i');
-            help.replaceChildren();
-            if (icon) help.appendChild(icon);
-            help.appendChild(document.createTextNode(
-                'Flèches : déplacer · ' + keyBindings.reveal.map(formatControlKey).join(' / ') +
-                ' : révéler · ' + keyBindings.flag.map(formatControlKey).join(' / ') +
-                ' : drapeau · ' + keyBindings.restart.map(formatControlKey).join(' / ') +
-                ' : recommencer.' +
-                (holdRevealEnabled ? ' Maintiens une commande de révélation et glisse sur la grille après le premier clic pour balayer les cases.' : '')
-            ));
+            const copy = help.querySelector('.help-guide-rule-copy');
+            if (!copy) return;
+            copy.textContent = currentMode === '3d'
+                ? `Survol : choisir une case · flèches : déplacer · Maj + flèches : pivoter · ${keyBindings.reveal.map(formatControlKey).join('/')} : ouvrir · ${keyBindings.flag.map(formatControlKey).join('/')} : drapeau`
+                : `Flèches : bouger · ${keyBindings.reveal.map(formatControlKey).join('/')} : ouvrir · ${keyBindings.flag.map(formatControlKey).join('/')} : drapeau`;
         }
 
         function updateMouseHelp() {
             const help = document.getElementById('mouseHelpText');
             if (!help || !mouseBindings) return;
-            const icon = help.querySelector('i');
-            help.replaceChildren();
-            if (icon) help.appendChild(icon);
-            help.appendChild(document.createTextNode(
-                `Souris : ${formatMouseButton(mouseBindings.reveal)} pour révéler, ${formatMouseButton(mouseBindings.flag)} pour poser un drapeau, ${formatMouseButton(mouseBindings.restart)} pour recommencer. Sur mobile, maintiens une case pour poser un drapeau.` +
-                (holdRevealEnabled ? ' Maintiens la commande de révélation et glisse sur la grille après le premier clic pour balayer les cases.' : '')
-            ));
+            const copy = help.querySelector('.help-guide-rule-copy');
+            if (!copy) return;
+            copy.textContent = currentMode === '3d'
+                ? `${formatMouseButton(mouseBindings.reveal)} : ouvrir · ${formatMouseButton(mouseBindings.flag)} : drapeau · glisser : pivoter · appui long : drapeau sur mobile`
+                : `${formatMouseButton(mouseBindings.reveal)} : ouvrir · ${formatMouseButton(mouseBindings.flag)} : drapeau`;
         }
 
         function updateSettingsUI() {
@@ -2847,6 +3936,34 @@
             const keyWasCaptured = captureControlKey(event);
             animateSettingsVirtualKey(event);
             if (keyWasCaptured) return;
+            const rankTransition = document.getElementById('rankTransition');
+            if (rankTransition && !rankTransition.classList.contains('hidden')) {
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    returnToMenuFromRankUp();
+                    return;
+                }
+                if (event.key === 'Tab') {
+                    const focusable = [...rankTransition.querySelectorAll('button:not([disabled])')]
+                        .filter(element => element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden');
+                    if (!focusable.length) {
+                        event.preventDefault();
+                        rankTransition.focus({ preventScroll: true });
+                        return;
+                    }
+                    const first = focusable[0], last = focusable[focusable.length - 1];
+                    if (event.shiftKey && (document.activeElement === first || !rankTransition.contains(document.activeElement))) {
+                        event.preventDefault();
+                        last.focus();
+                    } else if (!event.shiftKey && (document.activeElement === last || !rankTransition.contains(document.activeElement))) {
+                        event.preventDefault();
+                        first.focus();
+                    }
+                    return;
+                }
+                if (event.key !== 'Enter' && event.key !== ' ') event.preventDefault();
+                return;
+            }
             const settingsScreen = document.getElementById('screenSettings');
             if (settingsScreen && !settingsScreen.classList.contains('hidden') && event.key !== 'Escape') {
                 event.preventDefault();
