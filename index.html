@@ -296,31 +296,31 @@
                     <div>
                         <span class="mine3d-kicker">CONFIGURATION DU PLATEAU</span>
                         <h2>Choisis ta forme</h2>
-                        <p>Les cases suivent le contour du volume. Les formes plus grandes cachent davantage de mines.</p>
+                        <p>À une arête, les deux faces partagent la case ; au coin, les trois partagent la même. Les formes plus grandes cachent davantage de mines.</p>
                     </div>
                     <span class="three-d-selection-mark" aria-hidden="true"><i class="fa-solid fa-shapes"></i></span>
                 </header>
                 <div id="threeDGridChoices" class="three-d-preset-grid">
                     <button type="button" data-3d-preset="cube4" onclick="select3DGrid('cube4')" onmouseenter="playHoverSound()" class="three-d-preset-choice" aria-pressed="false">
-                        <span class="three-d-preset-icon"><i class="fa-solid fa-cube" aria-hidden="true"></i></span><strong>Petit cube</strong><small>4 × 4 × 4</small><span data-preset-stats></span>
+                        <span class="three-d-preset-preview" data-preset-preview aria-hidden="true"></span><span class="three-d-preset-copy"><strong>Petit cube</strong><small>4 × 4 × 4</small><span data-preset-stats></span></span>
                     </button>
                     <button type="button" data-3d-preset="cube5" onclick="select3DGrid('cube5')" onmouseenter="playHoverSound()" class="three-d-preset-choice" aria-pressed="true">
-                        <span class="three-d-preset-icon"><i class="fa-solid fa-cube" aria-hidden="true"></i></span><strong>Cube classique</strong><small>5 × 5 × 5</small><span data-preset-stats></span>
+                        <span class="three-d-preset-preview" data-preset-preview aria-hidden="true"></span><span class="three-d-preset-copy"><strong>Cube classique</strong><small>5 × 5 × 5</small><span data-preset-stats></span></span>
                     </button>
                     <button type="button" data-3d-preset="cube6" onclick="select3DGrid('cube6')" onmouseenter="playHoverSound()" class="three-d-preset-choice" aria-pressed="false">
-                        <span class="three-d-preset-icon"><i class="fa-solid fa-cubes-stacked" aria-hidden="true"></i></span><strong>Grand cube</strong><small>6 × 6 × 6</small><span data-preset-stats></span>
+                        <span class="three-d-preset-preview" data-preset-preview aria-hidden="true"></span><span class="three-d-preset-copy"><strong>Grand cube</strong><small>6 × 6 × 6</small><span data-preset-stats></span></span>
                     </button>
                     <button type="button" data-3d-preset="cuboid" onclick="select3DGrid('cuboid')" onmouseenter="playHoverSound()" class="three-d-preset-choice" aria-pressed="false">
-                        <span class="three-d-preset-icon"><i class="fa-solid fa-cube" aria-hidden="true"></i></span><strong>Pavé</strong><small>4 × 5 × 6</small><span data-preset-stats></span>
+                        <span class="three-d-preset-preview" data-preset-preview aria-hidden="true"></span><span class="three-d-preset-copy"><strong>Pavé</strong><small>4 × 5 × 6</small><span data-preset-stats></span></span>
                     </button>
                     <button type="button" data-3d-preset="pyramid" onclick="select3DGrid('pyramid')" onmouseenter="playHoverSound()" class="three-d-preset-choice" aria-pressed="false">
-                        <span class="three-d-preset-icon"><i class="fa-solid fa-mountain" aria-hidden="true"></i></span><strong>Pyramide</strong><small>4 étages · base 7 × 7</small><span data-preset-stats></span>
+                        <span class="three-d-preset-preview" data-preset-preview aria-hidden="true"></span><span class="three-d-preset-copy"><strong>Pyramide</strong><small>4 étages · base 7 × 7</small><span data-preset-stats></span></span>
                     </button>
                     <button type="button" data-3d-preset="bomb" onclick="select3DGrid('bomb')" onmouseenter="playHoverSound()" class="three-d-preset-choice" aria-pressed="false">
-                        <span class="three-d-preset-icon"><i class="fa-solid fa-bomb" aria-hidden="true"></i></span><strong>Bombe</strong><small>Sphère voxelisée · mèche</small><span data-preset-stats></span>
+                        <span class="three-d-preset-preview" data-preset-preview aria-hidden="true"></span><span class="three-d-preset-copy"><strong>Bombe</strong><small>Sphère voxelisée · mèche</small><span data-preset-stats></span></span>
                     </button>
                     <button type="button" data-3d-preset="heart" onclick="select3DGrid('heart')" onmouseenter="playHoverSound()" class="three-d-preset-choice" aria-pressed="false">
-                        <span class="three-d-preset-icon"><i class="fa-solid fa-heart" aria-hidden="true"></i></span><strong>Cœur</strong><small>Cœur pixel · 3 couches</small><span data-preset-stats></span>
+                        <span class="three-d-preset-preview" data-preset-preview aria-hidden="true"></span><span class="three-d-preset-copy"><strong>Cœur</strong><small>Cœur pixel · relief sculpté</small><span data-preset-stats></span></span>
                     </button>
                 </div>
             </section>
@@ -328,7 +328,7 @@
             <section id="game3dArena" class="hidden" aria-label="Plateau du démineur en trois dimensions">
                 <div class="mine3d-console">
                     <div class="mine3d-cube-display">
-                        <div id="mine3dViewport" class="mine3d-viewport" role="group" aria-label="Plateau de mines en trois dimensions. Fais glisser pour le faire pivoter, clique pour révéler et fais un appui long sur mobile pour poser un drapeau.">
+                        <div id="mine3dViewport" class="mine3d-viewport" role="group" aria-label="Plateau de mines en trois dimensions. Le survol met en évidence la case sélectionnée, ses voisines et ses copies visibles sur les autres faces. Fais glisser pour pivoter, clique pour révéler et fais un appui long sur mobile pour poser un drapeau.">
                             <div class="mine3d-orbit mine3d-orbit--one" aria-hidden="true"></div>
                             <div class="mine3d-orbit mine3d-orbit--two" aria-hidden="true"></div>
                             <div id="mine3dCube" class="mine3d-cube" aria-label="Plateau 3D"></div>
@@ -452,7 +452,7 @@
                     <div class="stats-rank-label"><span>Rang actuel</span><strong id="statsCurrentRank">Bronze III</strong></div>
                     <div class="stats-progress-track stats-rank-track"><span id="statsRankBar"></span></div>
                     <p id="statsRankNext" class="stats-rank-next"></p>
-                    <div class="stats-time-summary"><div><span>Meilleur temps</span><strong id="statsBestTimeDetail">--</strong></div><div><span>Temps moyen</span><strong id="statsAverageTime">--</strong></div></div>
+                    <div class="stats-time-summary"><div><span>Meilleur temps</span><strong id="statsBestTimeDetail">--</strong><small id="statsBestTimeContext"></small></div><div><span>Temps moyen</span><strong id="statsAverageTime">--</strong></div></div>
                 </section>
             </div>
         </div>
