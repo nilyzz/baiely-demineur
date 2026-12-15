@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr" class="dark">
 <head>
     <meta charset="UTF-8">
@@ -100,21 +100,34 @@
                 <i class="fa-solid fa-sparkles"></i>
             </div>
             <h2 class="font-orbitron font-black text-2xl text-white mb-2 tracking-wider">Bienvenue sur Baiely Mines</h2>
-            <p class="text-xs text-slate-400 mb-8 font-medium">Ton profil est enregistré sur cet appareil. Choisis un pseudo pour jouer.</p>
+            <p class="text-xs text-slate-400 mb-5 font-medium">Crée un compte ou connecte-toi pour retrouver tes statistiques sur tes appareils.</p>
+
+            <div class="account-mode-switch" role="group" aria-label="Choisir une action">
+                <button id="accountSignupMode" type="button" class="is-active" aria-pressed="true">Créer un compte</button>
+                <button id="accountLoginMode" type="button" aria-pressed="false">Se connecter</button>
+            </div>
             
-            <form id="usernameForm" class="w-full flex flex-col gap-4">
+            <form id="usernameForm" autocomplete="on" class="w-full flex flex-col gap-4">
                 <div class="relative">
                     <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-cyan-400">
                         <i class="fa-solid fa-user-ninja"></i>
                     </span>
-                    <label for="usernameInput" class="sr-only">Votre pseudo</label>
-                    <input autocomplete="nickname" autofocus type="text" id="usernameInput" placeholder="Ex: BAIELY" maxlength="16" required
+                    <label for="usernameInput" class="sr-only">Pseudo du compte</label>
+                    <input name="username" autocomplete="username" autofocus type="text" id="usernameInput" placeholder="Ex : BAIELY" maxlength="16" pattern="[A-Za-z0-9_-]{1,16}" required
                         class="w-full pl-12 pr-4 py-3.5 rounded-xl bg-slate-950/80 border border-slate-700 text-white font-orbitron text-sm focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/20 transition">
                 </div>
-                <button type="submit" onmouseenter="playHoverSound()" class="w-full py-4 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-white font-orbitron font-extrabold text-sm tracking-wider shadow-lg shadow-cyan-500/25 transition transform active:scale-95">
-                    Continuer <i class="fa-solid fa-arrow-right ml-2"></i>
+                <div class="relative">
+                    <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-cyan-400"><i class="fa-solid fa-key" aria-hidden="true"></i></span>
+                    <label for="accountPinInput" class="sr-only">Code PIN à quatre chiffres</label>
+                    <input name="password" autocomplete="new-password" inputmode="numeric" type="password" id="accountPinInput" placeholder="PIN à 4 chiffres" maxlength="4" minlength="4" pattern="[0-9]{4}" required
+                        class="w-full pl-12 pr-4 py-3.5 rounded-xl bg-slate-950/80 border border-slate-700 text-white font-orbitron text-sm tracking-widest focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/20 transition">
+                </div>
+                <p id="accountAuthStatus" class="account-auth-status" role="status" aria-live="polite"></p>
+                <button id="accountSubmitButton" type="submit" onmouseenter="playHoverSound()" class="w-full py-4 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-white font-orbitron font-extrabold text-sm tracking-wider shadow-lg shadow-cyan-500/25 transition transform active:scale-95">
+                    Créer mon compte <i class="fa-solid fa-arrow-right ml-2"></i>
                 </button>
             </form>
+            <p class="account-auth-note">Pseudo unique et public : lettres sans accent, chiffres, tirets ou _. Le PIN est court : ne réutilise pas celui de ta banque ou de ton téléphone. Sans e-mail, un PIN oublié ne pourra pas être récupéré.</p>
         </div>
 
         <!-- Menu principal -->
@@ -147,7 +160,7 @@
                             </div>
                             <div class="text-left">
                                 <h3 class="font-orbitron font-bold text-base text-amber-300 group-hover:text-amber-200">MODE CLASSÉ</h3>
-                                <p id="rankedMenuDesc" class="text-[11px] text-slate-400">21 paliers · Temps cible</p>
+                                <p id="rankedMenuDesc" class="text-[11px] text-slate-400">21 paliers · Rang Top mondial</p>
                             </div>
                         </div>
                         <i class="fa-solid fa-chevron-right text-slate-600 group-hover:text-amber-400 group-hover:translate-x-1 transition"></i>
@@ -184,24 +197,20 @@
 
             </div>
 
-            <!-- Future leaderboard panel -->
             <section id="leaderboardPanel" class="hidden lg:flex flex-1 max-w-lg cyber-panel p-7 rounded-2xl flex-col border-l-4 border-l-cyan-400 relative overflow-hidden min-h-[420px]" aria-labelledby="leaderboardTitle">
                 <div class="absolute -right-12 -top-12 w-48 h-48 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none"></div>
                 <div class="relative z-10 flex items-center justify-between gap-3 mb-5">
                     <span class="px-3 py-1.5 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-[10px] font-bold text-cyan-400">30 × 16</span>
+                    <span class="text-[10px] font-bold tracking-widest text-slate-400"><i class="fa-solid fa-globe" aria-hidden="true"></i> MONDIAL</span>
                 </div>
-                <h3 id="leaderboardTitle" class="relative z-10 font-orbitron font-black text-3xl text-white mb-2">MEILLEURS DÉMINEURS</h3>
-
-                <div class="relative z-10 flex-1 flex flex-col justify-center gap-3" aria-live="polite">
-                    <div class="cyber-panel p-4 rounded-xl flex items-center gap-4 border border-cyan-500/20">
-                        <span class="w-10 h-10 rounded-xl bg-cyan-500/10 flex items-center justify-center text-cyan-400"><i class="fa-solid fa-trophy"></i></span>
-                        <div><strong class="block text-sm text-white">Classement bientôt disponible</strong></div>
-                    </div>
-                    <div class="grid grid-cols-3 gap-2 opacity-60" aria-hidden="true">
-                        <div class="cyber-panel p-3 rounded-xl text-center"><span class="block text-[10px] text-slate-500 font-bold">01</span><i class="fa-solid fa-lock text-cyan-400 text-xs mt-2"></i></div>
-                        <div class="cyber-panel p-3 rounded-xl text-center"><span class="block text-[10px] text-slate-500 font-bold">02</span><i class="fa-solid fa-lock text-cyan-400 text-xs mt-2"></i></div>
-                        <div class="cyber-panel p-3 rounded-xl text-center"><span class="block text-[10px] text-slate-500 font-bold">03</span><i class="fa-solid fa-lock text-cyan-400 text-xs mt-2"></i></div>
-                    </div>
+                <h3 id="leaderboardTitle" class="relative z-10 font-orbitron font-black text-3xl text-white mb-1">TOP MONDIAL</h3>
+                <p class="relative z-10 mb-4 text-[11px] text-slate-400">Meilleurs temps en Démineur Top · 99 mines</p>
+                <div class="relative z-10 flex flex-1 flex-col gap-3">
+                    <ol id="leaderboardEntries" class="world-leaderboard-list" aria-label="Les cinq meilleurs temps mondiaux">
+                        <li class="world-leaderboard-empty">Chargement du classement…</li>
+                    </ol>
+                    <p id="leaderboardPlayerRank" class="world-leaderboard-player-rank">Joue en Démineur Top pour apparaître dans le classement.</p>
+                    <p id="leaderboardStatus" class="world-leaderboard-status" aria-live="polite"></p>
                 </div>
             </section>
         </div>
@@ -242,6 +251,11 @@
                 </div>
 
                 <div class="flex items-center gap-2">
+                    <div id="gridZoomControls" class="grid-zoom-controls" role="group" aria-label="Zoom de la grille">
+                        <button id="gridZoomOutButton" type="button" class="grid-zoom-button" onclick="changeGridZoom(-1)" onmouseenter="playHoverSound()" title="Réduire le zoom de la grille" aria-label="Réduire le zoom de la grille"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+                        <button id="gridZoomInButton" type="button" class="grid-zoom-button" onclick="changeGridZoom(1)" onmouseenter="playHoverSound()" title="Agrandir la grille" aria-label="Agrandir la grille"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+                        <span id="gridZoomAnnouncement" class="sr-only" aria-live="polite"></span>
+                    </div>
                     <button id="gameRestartButton" type="button" onclick="restartGame()" onmouseenter="playHoverSound()" class="w-10 h-10 rounded-xl bg-cyan-500/10 border flex items-center justify-center text-cyan-400 hover:bg-cyan-500/20 transition" title="Recommencer" aria-label="Recommencer la partie">
                         <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
                     </button>
@@ -736,20 +750,20 @@
                         <p id="mouseHelpText" class="help-guide-control"><i class="fa-solid fa-computer-mouse" aria-hidden="true"></i><span><strong>Souris</strong> · <span class="help-guide-rule-copy"></span></span></p>
                         <p id="keyboardHelpText" class="help-guide-control"><i class="fa-solid fa-keyboard" aria-hidden="true"></i><span><strong>Clavier</strong> · <span class="help-guide-rule-copy"></span></span></p>
                     </div>
-                    <p id="rankedRule" class="help-guide-objective help-guide-rule--ranked"><i class="fa-solid fa-ranking-star" aria-hidden="true"></i><span><strong>Classé :</strong> le chrono démarre au premier clic. Gagne avant sa fin pour passer au rang suivant.</span></p>
+                    <p id="rankedRule" class="help-guide-objective help-guide-rule--ranked"><i class="fa-solid fa-ranking-star" aria-hidden="true"></i><span><strong>Classé :</strong> le chrono démarre au premier clic. Gagne avant sa fin pour passer au rang suivant. Après Démineur I, Démineur Top ouvre le classement mondial.</span></p>
                 </section>
                 <section id="helpGuideRanking" class="help-guide-ranking" aria-labelledby="helpGuideRanksTitle">
                     <header class="help-guide-rank-header">
-                        <h4 id="helpGuideRanksTitle">RANGS · TEMPS MAX</h4>
+                        <h4 id="helpGuideRanksTitle">RANGS · TEMPS CIBLES & CLASSEMENT</h4>
                         <span class="help-guide-rank-hint"><i class="fa-solid fa-check" aria-hidden="true"></i> Validé <span aria-hidden="true">·</span> liseré : rang actuel</span>
                     </header>
                     <div class="rank-ladder-progress">
                         <div class="rank-ladder-progress-copy">
-                            <span>TON PALIER</span>
+                            <span>TON RANG</span>
                             <strong id="rankLadderCurrentRank">Bronze III</strong>
-                            <small id="rankLadderProgressText">1 / 21</small>
+                            <small id="rankLadderProgressText">1 / 22</small>
                         </div>
-                        <div class="rank-ladder-progress-track" role="progressbar" aria-label="Progression des rangs" aria-valuemin="1" aria-valuemax="21" aria-valuenow="1">
+                        <div class="rank-ladder-progress-track" role="progressbar" aria-label="Progression des rangs" aria-valuemin="1" aria-valuemax="22" aria-valuenow="1">
                             <span id="rankLadderProgressBar"></span>
                         </div>
                     </div>
@@ -771,7 +785,7 @@
                     <h3 id="logoutModalTitle" class="font-orbitron font-bold text-lg text-white">Se déconnecter ?</h3>
                 </div>
             </div>
-            <p id="logoutModalDescription" class="text-sm text-slate-300 leading-relaxed">Le profil local et les données enregistrées sur cet appareil seront supprimés.</p>
+            <p id="logoutModalDescription" class="text-sm text-slate-300 leading-relaxed">Tes statistiques restent enregistrées sur ton compte. Tu pourras les retrouver en te reconnectant.</p>
             <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 mt-6">
                 <button type="button" onclick="closeModal('logoutModal')" class="px-4 py-3 rounded-xl border border-slate-700 bg-slate-900/80 text-slate-300 hover:text-white hover:border-cyan-400 transition font-bold text-xs">Annuler</button>
                 <button type="button" onclick="logoutAccount()" class="px-4 py-3 rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 hover:border-rose-400 transition font-orbitron font-bold text-xs">Se déconnecter</button>
@@ -780,6 +794,7 @@
     </div>
 
     <!-- JAVASCRIPT GAME LOGIC -->
+    <script src="baiely_config.js"></script>
     <script src="baiely_demineur.js"></script>
 </body>
 </html>

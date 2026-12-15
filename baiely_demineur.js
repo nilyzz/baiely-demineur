@@ -1,4 +1,4 @@
-﻿        // Ranked System
+        // Ranked System
         // Provisional balance values: validate dimensions, mine counts and timers through playtesting.
         const RANKS = [
             { name: "Bronze III", tier: 0, cols: 10, rows: 9, mines: 10, timeLimit: 100 },
@@ -21,8 +21,10 @@
             { name: "Légende I", tier: 17, cols: 24, rows: 15, mines: 70, timeLimit: 125 },
             { name: "Démineur III", tier: 18, cols: 30, rows: 16, mines: 99, timeLimit: 170 },
             { name: "Démineur II", tier: 19, cols: 30, rows: 16, mines: 99, timeLimit: 155 },
-            { name: "Démineur I", tier: 20, cols: 30, rows: 16, mines: 99, timeLimit: 140 }
+            { name: "Démineur I", tier: 20, cols: 30, rows: 16, mines: 99, timeLimit: 140 },
+            { name: "Démineur Top", tier: 21, cols: 30, rows: 16, mines: 99, timeLimit: null, leaderboard: true }
         ];
+        const TIMED_RANK_COUNT = RANKS.filter(rank => Number.isFinite(rank.timeLimit)).length;
         const RANK_BADGES = [
             { prefix: 'Bronze', icon: 'fa-shield-halved', ink: '#d99a62', glow: '217, 154, 98' },
             { prefix: 'Argent', icon: 'fa-award', ink: '#d5dde7', glow: '190, 204, 220' },
@@ -30,8 +32,14 @@
             { prefix: 'Platine', icon: 'fa-sun', ink: '#71e0dc', glow: '113, 224, 220' },
             { prefix: 'Diamant', icon: 'fa-gem', ink: '#84baff', glow: '132, 186, 255' },
             { prefix: 'Légende', icon: 'fa-dragon', ink: '#c49aff', glow: '196, 154, 255' },
-            { prefix: 'Démineur', icon: 'fa-bomb', ink: '#ff8a9b', glow: '255, 138, 155' }
+            { prefix: 'Démineur', icon: 'fa-bomb', ink: '#ff8a9b', glow: '255, 138, 155' },
+            { prefix: 'Démineur Top', icon: 'fa-globe', ink: '#ffd166', glow: '255, 209, 102' }
         ];
+        function getRankBadge(rankName) {
+            return RANK_BADGES
+                .filter(item => rankName.startsWith(item.prefix))
+                .sort((first, second) => second.prefix.length - first.prefix.length)[0] || RANK_BADGES[0];
+        }
 
         const THEME_PALETTE = [
             { id: 'rouge', name: 'Rouge', hue: 0, accent: '#ff6b6b', rgb: '255, 107, 107' },
@@ -93,8 +101,17 @@
         const STORAGE_KEYS = {
             game: 'baiely_mines_aaa_v1',
             classicDifficulty: 'baiely_classic_difficulty_v1',
-            settings: 'baiely_settings_v1'
+            gridZoom: 'baiely_grid_zoom_v2',
+            legacyGridZoom: 'baiely_grid_zoom_v1',
+            settings: 'baiely_settings_v1',
+            authSession: 'baiely_auth_session_v1',
+            legacyMigrationOwner: 'baiely_legacy_stats_migration_owner_v1'
         };
+
+        const GRID_ZOOM_STEP_SIZE = 0.1;
+        const MIN_GRID_ZOOM_STEP = -2;
+        const DEFAULT_GRID_ZOOM_STEP = 0;
+        const LEGACY_GRID_ZOOM_LEVELS = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 2];
 
         function readStorage(key) {
             try { return window.localStorage.getItem(key); } catch (error) { return null; }
@@ -104,10 +121,203 @@
             try { window.localStorage.setItem(key, value); return true; } catch (error) { return false; }
         }
 
+        function readStoredGameData(key) {
+            try {
+                const parsed = JSON.parse(readStorage(key) || 'null');
+                return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+            } catch (error) {
+                return null;
+            }
+        }
+
         function removeStorage(key) {
             try { window.localStorage.removeItem(key); } catch (error) {}
         }
         removeStorage('baiely_logical_mode_v1');
+
+        function getWorldLeaderboardConfig() {
+            const config = window.BAIELY_SUPABASE_CONFIG;
+            if (!config || typeof config !== 'object') return null;
+            const url = typeof config.url === 'string' ? config.url.trim().replace(/\/+$/, '') : '';
+            const publishableKey = typeof config.publishableKey === 'string' ? config.publishableKey.trim() : '';
+            return /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url) && publishableKey
+                ? { url, publishableKey }
+                : null;
+        }
+
+        let accountSession = null;
+        let accountDataLoaded = false;
+        let accountSaveTimer = null;
+        let accountSaveQueue = Promise.resolve();
+        let accountAuthMode = 'signup';
+
+        function parseAccountSession(payload) {
+            const session = payload?.session || payload;
+            if (!session?.access_token || !session?.refresh_token) return null;
+            return {
+                access_token: session.access_token,
+                refresh_token: session.refresh_token,
+                expires_at: Number(session.expires_at) || Math.floor(Date.now() / 1000) + Number(session.expires_in || 3600),
+                user: session.user || payload.user || null
+            };
+        }
+
+        function storeAccountSession(session) {
+            accountSession = session;
+            if (session) writeStorage(STORAGE_KEYS.authSession, JSON.stringify(session));
+            else removeStorage(STORAGE_KEYS.authSession);
+        }
+
+        async function requestSupabaseAuth(path, options = {}, token = null) {
+            const config = getWorldLeaderboardConfig();
+            if (!config) throw new Error('Supabase n’est pas configuré.');
+            const response = await fetch(`${config.url}/auth/v1/${path}`, {
+                ...options,
+                headers: {
+                    apikey: config.publishableKey,
+                    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                    ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+                    ...options.headers
+                }
+            });
+            const body = response.status === 204 ? null : await response.json().catch(() => null);
+            if (!response.ok) {
+                const error = new Error(body?.msg || body?.message || body?.error_description || 'La demande a échoué.');
+                error.status = response.status;
+                error.code = body?.code || body?.error_code || '';
+                throw error;
+            }
+            return body;
+        }
+
+        async function ensureAccountSession() {
+            if (!accountSession) throw new Error('Connecte-toi pour continuer.');
+            if (accountSession.expires_at * 1000 > Date.now() + 60000) return accountSession;
+            const refreshed = await requestSupabaseAuth('token?grant_type=refresh_token', {
+                method: 'POST',
+                body: JSON.stringify({ refresh_token: accountSession.refresh_token })
+            });
+            const session = parseAccountSession(refreshed);
+            if (!session) throw new Error('Session expirée. Reconnecte-toi.');
+            storeAccountSession(session);
+            return session;
+        }
+
+        async function requestWorldLeaderboard(path, options = {}, requiresAccount = false) {
+            const config = getWorldLeaderboardConfig();
+            if (!config) throw new Error('Classement mondial non configuré.');
+            const session = requiresAccount || accountSession ? await ensureAccountSession() : null;
+            const response = await fetch(`${config.url}/rest/v1/${path}`, {
+                ...options,
+                headers: {
+                    apikey: config.publishableKey,
+                    ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+                    'Content-Type': 'application/json',
+                    ...options.headers
+                }
+            });
+            if (!response.ok) throw new Error(`Erreur du classement (${response.status}).`);
+            return response.status === 204 ? null : response.json();
+        }
+
+        function setWorldLeaderboardStatus(message, state = 'idle') {
+            const status = document.getElementById('leaderboardStatus');
+            if (!status) return;
+            status.textContent = message;
+            status.dataset.state = state;
+        }
+
+        function renderWorldLeaderboard(entries) {
+            const list = document.getElementById('leaderboardEntries');
+            if (!list) return;
+            list.replaceChildren();
+            if (!entries.length) {
+                const empty = document.createElement('li');
+                empty.className = 'world-leaderboard-empty';
+                empty.textContent = getWorldLeaderboardConfig()
+                    ? 'Aucun temps enregistré pour le moment.'
+                    : 'Classement mondial à configurer.';
+                list.append(empty);
+                return;
+            }
+            let previousTime = null;
+            let previousPlace = 0;
+            entries.forEach((entry, index) => {
+                const row = document.createElement('li');
+                row.className = `world-leaderboard-row${entry.username === gameState.username ? ' is-you' : ''}`;
+                const place = document.createElement('span');
+                place.className = 'world-leaderboard-place';
+                const timeMs = Number(entry.time_ms);
+                const currentPlace = timeMs === previousTime ? previousPlace : index + 1;
+                place.textContent = String(currentPlace).padStart(2, '0');
+                previousTime = timeMs;
+                previousPlace = currentPlace;
+                const username = document.createElement('strong');
+                username.className = 'world-leaderboard-name';
+                username.textContent = entry.username;
+                const time = document.createElement('span');
+                time.className = 'world-leaderboard-time';
+                time.textContent = formatRankedTime(Number(entry.time_ms));
+                row.append(place, username, time);
+                list.append(row);
+            });
+        }
+
+        async function refreshWorldLeaderboard() {
+            const config = getWorldLeaderboardConfig();
+            if (!config) {
+                renderWorldLeaderboard([]);
+                document.getElementById('leaderboardPlayerRank').textContent = 'Ton rang apparaîtra ici après une victoire en Démineur Top.';
+                setWorldLeaderboardStatus('Ajoute les identifiants Supabase dans baiely_config.js pour activer le classement mondial.');
+                return;
+            }
+            setWorldLeaderboardStatus('Chargement du classement mondial…', 'loading');
+            try {
+                const entries = await requestWorldLeaderboard(
+                    'world_records?select=username,time_ms&order=time_ms.asc,username.asc&limit=5'
+                );
+                renderWorldLeaderboard(entries || []);
+                const myBestMs = gameState.stats.records?.['ranked_top:30x16:99'];
+                if (accountSession && Number.isSafeInteger(myBestMs)) {
+                    const place = await requestWorldLeaderboard('rpc/get_world_position', {
+                        method: 'POST',
+                        body: '{}'
+                    }, true);
+                    document.getElementById('leaderboardPlayerRank').textContent = place == null
+                        ? 'Ton meilleur temps sera classé après sa synchronisation.'
+                        : `Ton meilleur temps : ${formatRankedTime(myBestMs)} · ${Number(place).toLocaleString('fr-FR')}${getFrenchOrdinalSuffix(Number(place))} place`;
+                } else if (!accountSession) {
+                    document.getElementById('leaderboardPlayerRank').textContent = 'Connecte-toi pour enregistrer ton temps sous ton pseudo.';
+                } else {
+                    document.getElementById('leaderboardPlayerRank').textContent = 'Joue en Démineur Top pour apparaître dans le classement.';
+                }
+                setWorldLeaderboardStatus(`${entries?.length || 0} meilleur${entries?.length === 1 ? '' : 's'} temps mondiaux affichés.`, 'ready');
+            } catch (error) {
+                setWorldLeaderboardStatus('Classement momentanément indisponible. Réessaie plus tard.', 'error');
+            }
+        }
+
+        function getFrenchOrdinalSuffix(place) {
+            return place === 1 ? 're' : 'e';
+        }
+
+        async function submitWorldRankedRecord(timeMs) {
+            const config = getWorldLeaderboardConfig();
+            if (!config) {
+                setWorldLeaderboardStatus('Record personnel sauvegardé sur cet appareil. Le classement mondial reste à configurer.');
+                return;
+            }
+            setWorldLeaderboardStatus('Envoi de ton temps au classement mondial…', 'loading');
+            try {
+                await requestWorldLeaderboard('rpc/submit_world_record', {
+                    method: 'POST',
+                    body: JSON.stringify({ p_time_ms: timeMs })
+                }, true);
+                await refreshWorldLeaderboard();
+            } catch (error) {
+                setWorldLeaderboardStatus('Record sauvegardé sur cet appareil, mais le classement mondial est indisponible.', 'error');
+            }
+        }
 
         const DEFAULT_KEY_BINDINGS = { reveal: ['Enter', 'Space'], flag: ['f'], restart: ['r'] };
         const DEFAULT_MOUSE_BINDINGS = { reveal: 0, flag: 2, restart: 1 };
@@ -213,15 +423,18 @@
         }
 
         // Persistent App State
-        let gameState = {
-            username: '',
-            rankedTier: 0,
-            hasSeenTutorial: false,
-            themeId: 'bleu',
-            surfaceThemeId: 'bleu',
-            gridThemeId: 'bleu',
-            stats: { gamesPlayed: 0, wins: 0, bestTime: null, records: {}, revealedCells: 0, totalTime: 0, timedGames: 0, modes: {} }
-        };
+        function createDefaultGameState() {
+            return {
+                username: '',
+                rankedTier: 0,
+                hasSeenTutorial: false,
+                themeId: 'bleu',
+                surfaceThemeId: 'bleu',
+                gridThemeId: 'bleu',
+                stats: { gamesPlayed: 0, wins: 0, bestTime: null, records: {}, revealedCells: 0, totalTime: 0, timedGames: 0, modes: {} }
+            };
+        }
+        let gameState = createDefaultGameState();
 
         let activeShopCategory = 'background';
         let pageReturnScreenId = null;
@@ -229,6 +442,13 @@
         let themeTransitionTimer = null;
 
         let currentMode = 'classic';
+        const storedGridZoomStep = Number.parseInt(readStorage(STORAGE_KEYS.gridZoom) ?? '', 10);
+        const storedLegacyGridZoomLevel = Number.parseInt(readStorage(STORAGE_KEYS.legacyGridZoom) ?? '', 10);
+        let gridZoomStep = Number.isSafeInteger(storedGridZoomStep) && storedGridZoomStep >= MIN_GRID_ZOOM_STEP
+            ? storedGridZoomStep
+            : Number.isInteger(storedLegacyGridZoomLevel) && storedLegacyGridZoomLevel >= 0 && storedLegacyGridZoomLevel < LEGACY_GRID_ZOOM_LEVELS.length
+                ? Math.round((LEGACY_GRID_ZOOM_LEVELS[storedLegacyGridZoomLevel] - 1) / GRID_ZOOM_STEP_SIZE)
+                : DEFAULT_GRID_ZOOM_STEP;
         const savedClassicDifficulty = readStorage(STORAGE_KEYS.classicDifficulty);
         let classicDifficulty = ['easy', 'logic', 'standard', 'expert'].includes(savedClassicDifficulty)
             ? savedClassicDifficulty
@@ -273,6 +493,7 @@
         let timerInterval = null;
         let timerStartedAt = 0;
         let timeElapsed = 0;
+        let timeElapsedMs = 0;
         let gameTimerPaused = false;
         let flagsLeft = 0;
         let userSettings = loadUserSettings();
@@ -314,8 +535,16 @@
             lastHoldRevealCellId = null;
         }
 
-        function loadGameData() {
-            const saved = readStorage(STORAGE_KEYS.game);
+        function getGameStorageKey() {
+            const userId = accountSession?.user?.id;
+            return userId ? `${STORAGE_KEYS.game}:${userId}` : STORAGE_KEYS.game;
+        }
+
+        function loadGameData(dataOverride = undefined) {
+            gameState = createDefaultGameState();
+            const saved = dataOverride === undefined
+                ? readStorage(getGameStorageKey())
+                : JSON.stringify(dataOverride || {});
             if (saved) {
                 try {
                     const parsed = JSON.parse(saved);
@@ -358,11 +587,34 @@
         }
 
         function saveGameData() {
-            writeStorage(STORAGE_KEYS.game, JSON.stringify(gameState));
+            writeStorage(getGameStorageKey(), JSON.stringify(gameState));
+            if (accountSession && accountDataLoaded) {
+                clearTimeout(accountSaveTimer);
+                accountSaveTimer = setTimeout(syncAccountGameData, 450);
+            }
+        }
+
+        function syncAccountGameData() {
+            clearTimeout(accountSaveTimer);
+            accountSaveTimer = null;
+            if (!accountSession || !accountDataLoaded) return Promise.resolve();
+            const userId = accountSession.user?.id;
+            const snapshot = JSON.parse(JSON.stringify(gameState));
+            accountSaveQueue = accountSaveQueue.catch(() => {}).then(async () => {
+                if (!accountSession || accountSession.user?.id !== userId) return false;
+                await requestWorldLeaderboard(`profiles?id=eq.${encodeURIComponent(userId)}`, {
+                    method: 'PATCH',
+                    headers: { Prefer: 'return=minimal' },
+                    body: JSON.stringify({ game_data: snapshot })
+                }, true);
+                return true;
+            }).catch(() => false);
+            return accountSaveQueue;
         }
 
         window.addEventListener('DOMContentLoaded', () => {
             loadGameData();
+            refreshWorldLeaderboard();
             updateSettingsUI();
             normalizeTheme();
             applySiteTheme(gameState.themeId);
@@ -380,8 +632,16 @@
             document.querySelector('#screenSettings section[aria-labelledby="settingsControlsTitle"]')
                 ?.addEventListener('contextmenu', (event) => event.preventDefault());
 
-            if (gameState.username) showMenuScreen();
-            else showUsernameScreen();
+            showUsernameScreen();
+            if (!getWorldLeaderboardConfig()) {
+                setAccountAuthStatus('Configure d’abord Supabase avec le guide de mise en service.');
+            }
+            let savedSession = null;
+            try { savedSession = parseAccountSession(JSON.parse(readStorage(STORAGE_KEYS.authSession) || 'null')); } catch (error) {}
+            if (savedSession) {
+                storeAccountSession(savedSession);
+                restoreAccountSession();
+            }
 
             const refreshBoardLayout = () => {
                 if (!document.getElementById('screenGame').classList.contains('hidden')) {
@@ -743,25 +1003,25 @@
 
         function updateHeaderDisplay() {
             const currentRank = RANKS[gameState.rankedTier];
-            const currentBadge = RANK_BADGES.find(item => currentRank.name.startsWith(item.prefix)) || RANK_BADGES[0];
+            const currentBadge = getRankBadge(currentRank.name);
             const rankedButton = document.getElementById('rankedMatchButton');
             rankedButton.style.setProperty('--rank-ink', currentBadge.ink);
             rankedButton.style.setProperty('--rank-glow', currentBadge.glow);
             document.getElementById('helpButton')?.style.setProperty('--help-rank-ink', currentBadge.ink);
             document.getElementById('displayRank').textContent = currentRank.name;
             const desc = document.getElementById('rankedMenuDesc');
-            if (gameState.rankedTier === RANKS.length - 1) {
-                desc.textContent = `Rang local · ${currentRank.name} · records à battre`;
+            if (currentRank.leaderboard) {
+                desc.textContent = `${currentRank.name} · chrono au millième · classement mondial`;
             } else {
                 const deadline = Math.floor(currentRank.timeLimit / 60) + ':' + String(currentRank.timeLimit % 60).padStart(2, '0');
-                desc.textContent = `Rang local · ${currentRank.name} · ${deadline} pour monter`;
+                desc.textContent = `${currentRank.name} · ${deadline} pour monter`;
             }
         }
 
         function renderRankLadder() {
             const currentTier = gameState.rankedTier;
             const currentRank = RANKS[currentTier];
-            const currentBadge = RANK_BADGES.find(item => currentRank.name.startsWith(item.prefix)) || RANK_BADGES[0];
+            const currentBadge = getRankBadge(currentRank.name);
             const currentRankElement = document.getElementById('rankLadderCurrentRank');
             const progressText = document.getElementById('rankLadderProgressText');
             const progressBar = document.getElementById('rankLadderProgressBar');
@@ -773,6 +1033,7 @@
             progressText.textContent = `${currentTier + 1} / ${RANKS.length}`;
             progressBar.style.width = `${((currentTier + 1) / RANKS.length) * 100}%`;
             progressTrack.setAttribute('aria-valuenow', String(currentTier + 1));
+            progressTrack.setAttribute('aria-valuemax', String(RANKS.length));
             progressTrack.style.setProperty('--rank-ink', currentBadge.ink);
             progressTrack.style.setProperty('--rank-glow', currentBadge.glow);
             rankList.replaceChildren();
@@ -781,11 +1042,12 @@
             RANK_BADGES.forEach(badge => {
                 const familyRanks = RANKS
                     .map((rank, index) => ({ rank, index }))
-                    .filter(item => item.rank.name.startsWith(badge.prefix));
+                    .filter(item => getRankBadge(item.rank.name) === badge);
                 if (!familyRanks.length) return;
 
                 const family = document.createElement('section');
                 family.className = 'rank-ladder-family';
+                if (familyRanks.some(item => item.rank.leaderboard)) family.classList.add('rank-ladder-family--leaderboard');
                 family.style.setProperty('--rank-ink', badge.ink);
                 family.style.setProperty('--rank-glow', badge.glow);
                 family.setAttribute('role', 'listitem');
@@ -806,19 +1068,26 @@
                 const tiers = document.createElement('div');
                 tiers.className = 'rank-ladder-family-tiers';
                 tiers.setAttribute('role', 'group');
-                tiers.setAttribute('aria-label', `Temps des paliers ${badge.prefix}`);
+                tiers.setAttribute('aria-label', badge.prefix === 'Démineur Top' ? 'Rang Démineur Top' : `Temps des paliers ${badge.prefix}`);
                 familyRanks.forEach(({ rank, index }) => {
                     const state = index < currentTier ? 'complete'
                         : index === currentTier ? 'current'
                             : 'upcoming';
-                    const stateLabels = { complete: 'déjà passé', current: 'palier actuel', upcoming: index === currentTier + 1 ? 'prochain palier' : 'à venir' };
+                    const stateLabels = {
+                        complete: 'déjà passé',
+                        current: rank.leaderboard ? 'rang actuel' : 'palier actuel',
+                        upcoming: index === currentTier + 1 ? (rank.leaderboard ? 'prochain rang' : 'prochain palier') : 'à venir'
+                    };
                     const division = rank.name.split(' ').pop();
 
                     const step = document.createElement('div');
                     step.className = `rank-ladder-step rank-ladder-step--${state}`;
                     step.dataset.state = state;
                     step.setAttribute('role', 'group');
-                    step.setAttribute('aria-label', `${rank.name}, ${stateLabels[state]}, grille ${rank.cols} par ${rank.rows}, ${rank.mines} mines, temps cible ${formatTime(rank.timeLimit)}`);
+                    const challengeLabel = rank.leaderboard
+                        ? 'sans limite de temps, meilleur temps classé'
+                        : `temps cible ${formatTime(rank.timeLimit)}`;
+                    step.setAttribute('aria-label', `${rank.name}, ${stateLabels[state]}, grille ${rank.cols} par ${rank.rows}, ${rank.mines} mines, ${challengeLabel}`);
                     if (state === 'current') step.setAttribute('aria-current', 'step');
 
                     const stepHeading = document.createElement('div');
@@ -836,11 +1105,12 @@
 
                     const targetTime = document.createElement('span');
                     targetTime.className = 'rank-ladder-step-time';
-                    targetTime.title = 'Temps maximum';
+                    targetTime.title = rank.leaderboard ? 'Classement mondial' : 'Temps maximum';
                     const clockIcon = document.createElement('i');
-                    clockIcon.className = 'fa-solid fa-clock';
+                    clockIcon.className = `fa-solid ${rank.leaderboard ? 'fa-ranking-star' : 'fa-clock'}`;
                     clockIcon.setAttribute('aria-hidden', 'true');
-                    targetTime.append(clockIcon, document.createTextNode(formatTime(rank.timeLimit)));
+                    targetTime.append(clockIcon, document.createTextNode(rank.leaderboard ? 'CLASSEMENT' : formatTime(rank.timeLimit)));
+                    if (rank.leaderboard) step.classList.add('rank-ladder-step--leaderboard');
                     step.append(stepHeading, targetTime);
                     tiers.appendChild(step);
                 });
@@ -892,6 +1162,9 @@
             document.getElementById('helpNeighborRule').innerHTML = is3d
                 ? 'Chaque face a ses propres cases, même aux arêtes et aux coins. Le chiffre compte les mines des cases qui touchent cette case par un bord ou un coin, y compris sur les faces adjacentes.'
                 : 'Le chiffre indique le nombre de mines parmi les 8&nbsp;cases voisines, diagonales comprises.';
+            document.getElementById('rankedRule').innerHTML = gameState.rankedTier === RANKS.length - 1
+                ? '<i class="fa-solid fa-ranking-star" aria-hidden="true"></i><span><strong>Démineur Top :</strong> grille 30×16, sans limite de temps. Ton temps au millième alimente le classement mondial.</span>'
+                : '<i class="fa-solid fa-ranking-star" aria-hidden="true"></i><span><strong>Classé :</strong> le chrono démarre au premier clic. Gagne avant la limite affichée pour passer au rang suivant. Après Démineur I, Démineur Top ouvre le classement mondial.</span>';
             document.getElementById('helpSafeStartRule').innerHTML = is3d
                 ? 'La case de départ et toutes ses voisines, même de l’autre côté d’une arête, sont sans mine.'
                 : 'La case de départ et ses 8&nbsp;voisines sont sans mine.';
@@ -905,20 +1178,173 @@
             }
         }
 
-        document.getElementById('usernameForm').addEventListener('submit', (e) => {
-            e.preventDefault();
-            const val = document.getElementById('usernameInput').value.trim();
-            if (!val) return;
-            gameState.username = val;
-            saveGameData();
-            const submitButton = document.querySelector('#usernameForm button[type="submit"]');
-            submitButton.disabled = true;
-            submitButton.innerHTML = 'On prépare la partie <i class="fa-solid fa-arrow-right ml-2"></i>';
-            showMenuScreen();
-        });
+        function setAccountAuthStatus(message, state = 'error') {
+            const status = document.getElementById('accountAuthStatus');
+            status.textContent = message;
+            status.dataset.state = state;
+        }
 
-        function logoutAccount() {
-            Object.values(STORAGE_KEYS).forEach(removeStorage);
+        function setAccountAuthMode(mode) {
+            accountAuthMode = mode === 'login' ? 'login' : 'signup';
+            const signup = accountAuthMode === 'signup';
+            document.getElementById('accountSignupMode').classList.toggle('is-active', signup);
+            document.getElementById('accountLoginMode').classList.toggle('is-active', !signup);
+            document.getElementById('accountSignupMode').setAttribute('aria-pressed', String(signup));
+            document.getElementById('accountLoginMode').setAttribute('aria-pressed', String(!signup));
+            document.getElementById('accountSubmitButton').innerHTML = signup
+                ? 'Créer mon compte <i class="fa-solid fa-arrow-right ml-2" aria-hidden="true"></i>'
+                : 'Se connecter <i class="fa-solid fa-arrow-right ml-2" aria-hidden="true"></i>';
+            document.getElementById('accountPinInput').setAttribute('autocomplete', signup ? 'new-password' : 'current-password');
+            setAccountAuthStatus('');
+        }
+
+        async function getSyntheticAccountEmail(username) {
+            if (!window.crypto?.subtle) throw new Error('Utilise le site en HTTPS pour créer ton compte.');
+            const config = getWorldLeaderboardConfig();
+            if (!config) throw new Error('Supabase n’est pas configuré.');
+            const canonical = username.trim().toLowerCase();
+            const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
+            const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+            return `u-${hash.slice(0, 40)}@${new URL(config.url).hostname}`;
+        }
+
+        function accountAuthErrorMessage(error) {
+            const message = String(error?.message || '').toLowerCase();
+            if (error?.status === 429) return 'Trop de tentatives. Attends quelques minutes avant de réessayer.';
+            if (message.includes('username_taken') || message.includes('already registered') || message.includes('already exists') || message.includes('email_exists')) {
+                return 'Ce pseudo est déjà utilisé. Choisis-en un autre ou connecte-toi.';
+            }
+            if (message.includes('invalid login') || message.includes('invalid_credentials') || error?.status === 400 && accountAuthMode === 'login') {
+                return 'Pseudo ou PIN incorrect.';
+            }
+            if (message.includes('supabase n’est pas configuré') || message.includes('non configuré')) {
+                return 'Le serveur de comptes doit d’abord être configuré. Consulte le guide de mise en service.';
+            }
+            return error?.message || 'Impossible de traiter la demande. Réessaie.';
+        }
+
+        async function fetchOwnAccountProfile() {
+            const session = await ensureAccountSession();
+            const userId = session.user?.id;
+            if (!userId) throw new Error('Session de compte invalide.');
+            const rows = await requestWorldLeaderboard(
+                `profiles?select=id,username,game_data&id=eq.${encodeURIComponent(userId)}&limit=1`,
+                {},
+                true
+            );
+            if (!rows?.length) throw new Error('Profil du compte introuvable.');
+            return rows[0];
+        }
+
+        async function activateAccountSession(session, { newAccount = false, username = '', legacyGameData = null } = {}) {
+            storeAccountSession(session);
+            const profile = await fetchOwnAccountProfile();
+            const userId = profile.id;
+            const accountStorageKey = `${STORAGE_KEYS.game}:${userId}`;
+            const cachedData = readStoredGameData(accountStorageKey);
+            const migrationOwner = readStorage(STORAGE_KEYS.legacyMigrationOwner);
+            const remoteData = profile.game_data && typeof profile.game_data === 'object' && !Array.isArray(profile.game_data)
+                ? profile.game_data
+                : {};
+            const hasRemoteData = Object.keys(remoteData).length > 0;
+            const firstAccountOnDevice = !migrationOwner;
+            const oldLocalData = firstAccountOnDevice
+                ? (legacyGameData || readStoredGameData(STORAGE_KEYS.game))
+                : null;
+            const importLegacyData = firstAccountOnDevice && !hasRemoteData && oldLocalData;
+            const useCachedData = !hasRemoteData && !importLegacyData && cachedData;
+            const selectedData = newAccount
+                ? (importLegacyData || createDefaultGameState())
+                : (hasRemoteData ? remoteData : importLegacyData || cachedData || {});
+            loadGameData({ ...selectedData, username: profile.username || username });
+            accountDataLoaded = true;
+            writeStorage(accountStorageKey, JSON.stringify(gameState));
+            if (firstAccountOnDevice) {
+                writeStorage(STORAGE_KEYS.legacyMigrationOwner, userId);
+                removeStorage(STORAGE_KEYS.game);
+            }
+            normalizeTheme();
+            updateSettingsUI();
+            applySiteTheme(gameState.themeId);
+            applySurfaceTheme(gameState.surfaceThemeId);
+            applyGridTheme(gameState.gridThemeId);
+            if (newAccount || importLegacyData || useCachedData) {
+                saveGameData();
+                await syncAccountGameData();
+            }
+            document.getElementById('accountPinInput').value = '';
+            await refreshWorldLeaderboard();
+            showMenuScreen();
+        }
+
+        async function submitAccountForm(event) {
+            event.preventDefault();
+            const username = document.getElementById('usernameInput').value.trim();
+            const pin = document.getElementById('accountPinInput').value;
+            const submitButton = document.getElementById('accountSubmitButton');
+            if (!/^[A-Za-z0-9_-]{1,16}$/.test(username) || !/^\d{4}$/.test(pin)) {
+                setAccountAuthStatus('Le pseudo doit contenir 1 à 16 lettres sans accent, chiffres, tirets ou _ ; le PIN contient quatre chiffres.');
+                return;
+            }
+            submitButton.disabled = true;
+            setAccountAuthStatus(accountAuthMode === 'signup' ? 'Création du compte…' : 'Connexion…', 'loading');
+            const legacyGameData = accountAuthMode === 'signup' && !readStorage(STORAGE_KEYS.legacyMigrationOwner)
+                ? JSON.parse(JSON.stringify(gameState))
+                : null;
+            try {
+                const email = await getSyntheticAccountEmail(username);
+                const password = `Baiely!${pin}`;
+                let payload;
+                let isNewAccount = false;
+                if (accountAuthMode === 'signup') {
+                    payload = await requestSupabaseAuth('signup', {
+                        method: 'POST',
+                        body: JSON.stringify({ email, password, data: { username } })
+                    });
+                    isNewAccount = true;
+                } else {
+                    payload = await requestSupabaseAuth('token?grant_type=password', {
+                        method: 'POST',
+                        body: JSON.stringify({ email, password })
+                    });
+                }
+                const session = parseAccountSession(payload);
+                if (!session) {
+                    setAccountAuthStatus('Confirmation e-mail activée : supprime ce compte en attente dans Supabase, désactive Confirm email, puis réessaie.');
+                    return;
+                }
+                await activateAccountSession(session, { newAccount: isNewAccount, username, legacyGameData });
+            } catch (error) {
+                if (accountSession && !accountDataLoaded) storeAccountSession(null);
+                setAccountAuthStatus(accountAuthErrorMessage(error));
+            } finally {
+                submitButton.disabled = false;
+            }
+        }
+
+        async function restoreAccountSession() {
+            try {
+                await ensureAccountSession();
+                await activateAccountSession(accountSession, { newAccount: false });
+            } catch (error) {
+                accountDataLoaded = false;
+                storeAccountSession(null);
+                setAccountAuthStatus('Ta session a expiré. Connecte-toi avec ton pseudo et ton PIN.');
+                showUsernameScreen();
+            }
+        }
+
+        document.getElementById('accountSignupMode').addEventListener('click', () => setAccountAuthMode('signup'));
+        document.getElementById('accountLoginMode').addEventListener('click', () => setAccountAuthMode('login'));
+        document.getElementById('usernameForm').addEventListener('submit', submitAccountForm);
+
+        async function logoutAccount() {
+            await syncAccountGameData();
+            if (accountSession?.access_token) {
+                try { await requestSupabaseAuth('logout', { method: 'POST' }, accountSession.access_token); } catch (error) {}
+            }
+            accountDataLoaded = false;
+            storeAccountSession(null);
             location.reload();
         }
 
@@ -1148,8 +1574,10 @@
             mineCount = rank.mines;
             timeLimitSec = rank.timeLimit;
             document.getElementById('gameModeTitle').textContent = `Classé · ${rank.name}`;
-            const targetTime = `${Math.floor(rank.timeLimit / 60)}:${String(rank.timeLimit % 60).padStart(2, '0')}`;
-            const rankInfo = `${rank.cols}×${rank.rows} · ${rank.mines} mines · ${targetTime} max`;
+            const targetTime = rank.leaderboard
+                ? 'sans limite · chrono au millième'
+                : `${Math.floor(rank.timeLimit / 60)}:${String(rank.timeLimit % 60).padStart(2, '0')} max`;
+            const rankInfo = `${rank.cols}×${rank.rows} · ${rank.mines} mines · ${targetTime}`;
             const rankInfoElement = document.getElementById('gameRankInfo');
             rankInfoElement.dataset.matchInfo = rankInfo;
             rankInfoElement.textContent = rankInfo;
@@ -1207,6 +1635,7 @@
             gameWon = false;
             gameStarted = false;
             timeElapsed = 0;
+            timeElapsedMs = 0;
             document.getElementById('boardWrapper').classList.remove('mine-impact');
             document.getElementById('game3dArena').classList.remove('mine3d-impact', 'mine3d-secured');
             document.getElementById('gameHud').classList.remove('game-ended', 'game-lost', 'game-won');
@@ -1252,12 +1681,11 @@
                     for (let r = 0; r < boardRows; r++) for (let c = 0; c < boardCols; c++) {
                         const tile = document.getElementById(`cell-${r}-${c}`);
                         const wave = Math.abs(r - centerR) + Math.abs(c - centerC);
-                        tile?.style.setProperty('--board-refresh-delay', `${Math.round(Math.min(wave, 22) * 9)}ms`);
+                        tile?.style.setProperty('--board-refresh-delay', `${Math.round(Math.min(wave, 22) * 6)}ms`);
                     }
                     boardWrapper.classList.add('board-refreshing');
                     boardRefreshAnimationTimer = setTimeout(() => {
-                        boardWrapper.classList.remove('board-refreshing');
-                        boardRefreshAnimationTimer = null;
+                        finishBoardRefreshAnimation();
                     }, 650);
                 }
             }
@@ -1265,6 +1693,89 @@
                 if (currentMode === '3d') document.querySelector('#mine3dCube .mine3d-cell')?.focus({ preventScroll: true });
                 else document.getElementById(rovingCellId)?.focus({ preventScroll: true });
             }
+        }
+
+        function finishBoardRefreshAnimation() {
+            if (boardRefreshAnimationTimer !== null) clearTimeout(boardRefreshAnimationTimer);
+            boardRefreshAnimationTimer = null;
+            document.getElementById('boardWrapper')?.classList.remove('board-refreshing');
+            document.querySelectorAll('#gameBoard .tile').forEach(tile => {
+                tile.style.removeProperty('--board-refresh-delay');
+            });
+        }
+
+        function getGridZoomScale(step = gridZoomStep) {
+            return 1 + step * GRID_ZOOM_STEP_SIZE;
+        }
+
+        function getGridZoomTileSize(maxFitTileSize, step = gridZoomStep) {
+            const fitSize = Math.max(0.1, maxFitTileSize);
+            const referenceSize = Math.min(50, fitSize * 0.9); // Keep a little room for zoom-in while staying within the viewport.
+            const minTileSize = Math.min(12, fitSize);
+            return Math.min(fitSize, Math.max(minTileSize, referenceSize * getGridZoomScale(step)));
+        }
+
+        function getNextGridZoomStep(direction, maxFitTileSize) {
+            const currentSize = getGridZoomTileSize(maxFitTileSize);
+            if (direction > 0) {
+                const nextStep = gridZoomStep + 1;
+                return getGridZoomTileSize(maxFitTileSize, nextStep) > currentSize + 0.01 ? nextStep : null;
+            }
+            if (direction < 0 && gridZoomStep > MIN_GRID_ZOOM_STEP) {
+                const targetSize = currentSize * (1 - GRID_ZOOM_STEP_SIZE);
+                const referenceSize = Math.min(50, Math.max(0.1, maxFitTileSize) * 0.9);
+                const idealStep = (targetSize / referenceSize - 1) / GRID_ZOOM_STEP_SIZE;
+                const highestLowerStep = gridZoomStep - 1;
+                const candidates = [...new Set([
+                    Math.floor(idealStep),
+                    Math.ceil(idealStep),
+                    MIN_GRID_ZOOM_STEP,
+                    highestLowerStep
+                ].map(step => Math.max(MIN_GRID_ZOOM_STEP, Math.min(highestLowerStep, step))))];
+                const nextStep = candidates
+                    .filter(Number.isSafeInteger)
+                    .map(step => ({ step, size: getGridZoomTileSize(maxFitTileSize, step) }))
+                    .filter(candidate => candidate.size < currentSize - 0.01)
+                    .sort((a, b) => Math.abs(a.size - targetSize) - Math.abs(b.size - targetSize))[0];
+                return nextStep?.step ?? null;
+            }
+            return null;
+        }
+
+        function updateGridZoomControls(maxFitTileSize) {
+            const zoomOutButton = document.getElementById('gridZoomOutButton');
+            const zoomInButton = document.getElementById('gridZoomInButton');
+            if (!zoomOutButton || !zoomInButton) return;
+
+            const zoomOutStep = getNextGridZoomStep(-1, maxFitTileSize);
+            const zoomInStep = getNextGridZoomStep(1, maxFitTileSize);
+            zoomOutButton.disabled = zoomOutStep === null;
+            zoomInButton.disabled = zoomInStep === null;
+            if (zoomOutStep === null) delete zoomOutButton.dataset.nextZoomStep;
+            else zoomOutButton.dataset.nextZoomStep = String(zoomOutStep);
+            if (zoomInStep === null) delete zoomInButton.dataset.nextZoomStep;
+            else zoomInButton.dataset.nextZoomStep = String(zoomInStep);
+
+            const zoomPercent = Math.round(getGridZoomScale() * 100);
+            zoomOutButton.title = `Réduire le zoom de la grille (${zoomPercent} %)`;
+            zoomInButton.title = `Agrandir la grille (${zoomPercent} %)`;
+            const announcement = document.getElementById('gridZoomAnnouncement');
+            if (announcement) announcement.textContent = `Zoom de la grille : ${zoomPercent} %`;
+        }
+
+        function changeGridZoom(direction) {
+            if (currentMode === '3d') return;
+            const step = Math.sign(Number(direction));
+            if (!step) return;
+            const zoomButton = document.getElementById(step > 0 ? 'gridZoomInButton' : 'gridZoomOutButton');
+            if (zoomButton?.disabled) return;
+            const nextStep = Number.parseInt(zoomButton?.dataset.nextZoomStep ?? '', 10);
+            if (!Number.isSafeInteger(nextStep)) return;
+            if (nextStep === gridZoomStep) return;
+
+            gridZoomStep = nextStep;
+            writeStorage(STORAGE_KEYS.gridZoom, String(gridZoomStep));
+            adjustTileSize();
         }
 
         function adjustTileSize() {
@@ -1321,11 +1832,12 @@
             const belowBoardElements = [document.getElementById('logicGenerationStatus')];
             const headerHeight = header ? header.getBoundingClientRect().height : 0;
             const hudHeight = hud ? hud.getBoundingClientRect().height : 0;
-            const bodyStyle = getComputedStyle(document.body);
             const mainStyle = main ? getComputedStyle(main) : null;
             const wrapperStyle = getComputedStyle(wrapper);
             const boardStyle = getComputedStyle(boardElement);
-            const outerWidth = Math.max(100, Math.min(arena.clientWidth, viewportWidth) - 16);
+            const bodyStyle = getComputedStyle(document.body);
+            const bodyHorizontalPadding = parseFloat(bodyStyle.paddingLeft) + parseFloat(bodyStyle.paddingRight);
+            const outerWidth = Math.max(100, viewportWidth - bodyHorizontalPadding - 16);
             const bodyVerticalPadding = parseFloat(bodyStyle.paddingTop) + parseFloat(bodyStyle.paddingBottom);
             const bodyGap = parseFloat(bodyStyle.rowGap) || 0;
             const mainVerticalPadding = mainStyle ? parseFloat(mainStyle.paddingTop) + parseFloat(mainStyle.paddingBottom) : 0;
@@ -1344,14 +1856,16 @@
             const gapY = parseFloat(boardStyle.rowGap) || 0;
             const tileWidth = (outerWidth - wrapperHorizontalChrome - boardHorizontalChrome - gapX * (boardCols - 1)) / boardCols;
             const tileHeight = (outerHeight - wrapperVerticalChrome - boardVerticalChrome - gapY * (boardRows - 1)) / boardRows;
-            const calculatedSize = Math.max(4, Math.min(50, tileWidth, tileHeight));
+            const maxFitTileSize = Math.max(0.1, Math.min(tileWidth, tileHeight));
+            const calculatedSize = getGridZoomTileSize(maxFitTileSize);
 
-            wrapper.style.width = 'fit-content';
+            wrapper.style.width = 'max-content';
             wrapper.style.maxWidth = outerWidth + 'px';
             wrapper.style.maxHeight = outerHeight + 'px';
             wrapper.style.overflow = 'hidden';
             boardElement.style.gridTemplateColumns = `repeat(${boardCols}, var(--tile-size))`;
             document.documentElement.style.setProperty('--tile-size', calculatedSize + 'px');
+            updateGridZoomControls(maxFitTileSize);
             requestAnimationFrame(resizeFxCanvas);
         }
 
@@ -1531,25 +2045,41 @@
         }
         function updateGameTimer() {
             if (!timerInterval || gameOver) return;
-            const elapsed = Math.floor((performance.now() - timerStartedAt) / 1000);
-            const hasTimeLimit = currentMode === 'ranked' || currentMode === 'daily';
+            const elapsedMs = Math.max(0, Math.floor(performance.now() - timerStartedAt));
+            const hasTimeLimit = currentMode === 'daily' || (currentMode === 'ranked' && Number.isFinite(timeLimitSec));
+            timeElapsedMs = hasTimeLimit ? Math.min(elapsedMs, timeLimitSec * 1000) : elapsedMs;
+            const elapsed = Math.floor(timeElapsedMs / 1000);
             const displayElapsed = hasTimeLimit ? Math.min(elapsed, timeLimitSec) : elapsed;
             if (displayElapsed !== timeElapsed) {
                 timeElapsed = displayElapsed;
-                document.getElementById('timerDisplay').textContent = String(timeElapsed).padStart(3, '0');
             }
-            if (hasTimeLimit && elapsed >= timeLimitSec) {
+            const timerDisplay = document.getElementById('timerDisplay');
+            const preciseRankedTimer = currentMode === 'ranked' && RANKS[gameState.rankedTier]?.leaderboard;
+            timerDisplay.textContent = preciseRankedTimer
+                ? formatRankedTime(timeElapsedMs)
+                : String(timeElapsed).padStart(3, '0');
+            timerDisplay.setAttribute('aria-label', preciseRankedTimer ? 'Temps écoulé, précision à la milliseconde' : 'Temps écoulé en secondes');
+            if (hasTimeLimit && elapsedMs >= timeLimitSec * 1000) {
                 stopTimer();
                 revealAllMines();
                 endGame(false, "Temps Écoulé !");
             }
         }
 
+        function formatRankedTime(milliseconds) {
+            const safeMilliseconds = Math.max(0, Math.floor(milliseconds));
+            const minutes = Math.floor(safeMilliseconds / 60000);
+            const seconds = Math.floor(safeMilliseconds / 1000) % 60;
+            const remainder = safeMilliseconds % 1000;
+            return `${minutes}:${String(seconds).padStart(2, '0')}.${String(remainder).padStart(3, '0')}`;
+        }
+
         function startTimer() {
             if (timerInterval || gameOver) return;
             gameStarted = true;
-            timerStartedAt = performance.now() - timeElapsed * 1000;
-            timerInterval = setInterval(updateGameTimer, 250);
+            timerStartedAt = performance.now() - timeElapsedMs;
+            const intervalMs = currentMode === 'ranked' && RANKS[gameState.rankedTier]?.leaderboard ? 25 : 250;
+            timerInterval = setInterval(updateGameTimer, intervalMs);
             updateGameTimer();
         }
 
@@ -2779,6 +3309,7 @@
                 document.getElementById('gameRankInfo').textContent = 'Commence sur la case centrale éclairée';
                 return;
             }
+            finishBoardRefreshAnimation();
             const cell = board[r][c];
             const isFirstReveal = !gameStarted;
 
@@ -2875,6 +3406,7 @@
             if (cell.revealed) return;
 
             if (!cell.flagged && flagsLeft <= 0) return;
+            finishBoardRefreshAnimation();
             cell.flagged = !cell.flagged;
             cell.justFlagged = cell.flagged;
             flagsLeft += cell.flagged ? -1 : 1;
@@ -2971,6 +3503,9 @@
         }
 
         function endGame(won, titleMsg) {
+            if (timerInterval && !gameOver) updateGameTimer();
+            if (gameOver) return;
+            const isTopRankedMatch = currentMode === 'ranked' && RANKS[gameState.rankedTier]?.leaderboard === true;
             clearHeldRevealInputs();
             gameOver = true;
             gameWon = won;
@@ -2995,16 +3530,20 @@
                 const recordGrid = currentMode === '3d'
                     ? active3DPresetId
                     : `${boardCols}x${boardRows}`;
-                const recordKey = currentMode === 'daily'
+                const recordKey = isTopRankedMatch
+                    ? `ranked_top:${boardCols}x${boardRows}:${mineCount}`
+                    : currentMode === 'daily'
                     ? `daily:${activeDailyDateKey || getDailyDateKey()}:${boardCols}x${boardRows}:${mineCount}`
                     : currentMode + ':' + recordGrid + ':' + mineCount;
+                const recordTime = isTopRankedMatch ? timeElapsedMs : timeElapsed;
                 const oldRecord = gameState.stats.records[recordKey];
-                if (oldRecord == null || timeElapsed < oldRecord) gameState.stats.records[recordKey] = timeElapsed;
+                if (oldRecord == null || recordTime < oldRecord) gameState.stats.records[recordKey] = recordTime;
             }
 
             let rankChange = null;
             const activeRank = RANKS[gameState.rankedTier];
-            if (currentMode === 'ranked' && won && timeElapsed < activeRank.timeLimit && gameState.rankedTier < RANKS.length - 1) {
+            const metRankTime = activeRank.leaderboard || timeElapsedMs < activeRank.timeLimit * 1000;
+            if (currentMode === 'ranked' && won && metRankTime && gameState.rankedTier < RANKS.length - 1) {
                 const previousRank = RANKS[gameState.rankedTier];
                 gameState.rankedTier++;
                 const nextRank = RANKS[gameState.rankedTier];
@@ -3016,6 +3555,7 @@
             }
 
             saveGameData();
+            if (won && isTopRankedMatch) submitWorldRankedRecord(timeElapsedMs);
             updateHeaderDisplay();
             showEndGameBanner(won, titleMsg, rankChange);
         }
@@ -3038,7 +3578,12 @@
             gameHud.classList.remove('game-lost', 'game-won');
             gameHud.classList.add('game-ended', won ? 'game-won' : 'game-lost');
             document.getElementById('endGameResultTitle').textContent = won && rankChange ? 'Promotion de rang' : titleMsg || (won ? 'Victoire !' : 'Partie terminée');
-            document.getElementById('endGameResultTime').textContent = `${timeElapsed} s`;
+            const hasPreciseRankTime = currentMode === 'ranked' && (
+                RANKS[gameState.rankedTier]?.leaderboard || rankChange?.tier === RANKS.length - 1
+            );
+            document.getElementById('endGameResultTime').textContent = hasPreciseRankTime
+                ? formatRankedTime(timeElapsedMs)
+                : `${timeElapsed} s`;
             document.getElementById('gameBrandIcon').className = `fa-solid ${won ? 'fa-trophy' : 'fa-bomb'}`;
             endGamePanel.classList.remove('hidden');
             if (won && rankChange) startRankTransition(rankChange);
@@ -3101,24 +3646,34 @@
             const currentEmblem = document.getElementById('rankTransitionCurrent');
             const nextEmblem = document.getElementById('rankTransitionNext');
             const nextRank = RANKS[rankChange.tier];
+            const previousRank = RANKS[rankChange.tier - 1];
             const runId = rankTransitionRunId;
-            const tierNumber = rankChange.tier + 1;
             const formatTime = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
             document.getElementById('rankTransitionCurrentName').textContent = rankChange.previous;
-            document.getElementById('rankTransitionCurrentTier').textContent = `PALIER ${tierNumber - 1} / ${RANKS.length}`;
+            document.getElementById('rankTransitionCurrentTier').textContent = previousRank.leaderboard
+                ? 'RANG ULTIME'
+                : `PALIER ${rankChange.tier} / ${TIMED_RANK_COUNT}`;
             document.getElementById('rankTransitionNextName').textContent = rankChange.next;
-            document.getElementById('rankTransitionNextTier').textContent = `PALIER ${tierNumber} / ${RANKS.length}`;
+            document.getElementById('rankTransitionNextTier').textContent = nextRank.leaderboard
+                ? 'RANG ULTIME · CLASSEMENT MONDIAL'
+                : `PALIER ${rankChange.tier + 1} / ${TIMED_RANK_COUNT}`;
             document.getElementById('rankTransitionCurrentDivision').textContent = rankChange.previous.split(' ').pop();
             document.getElementById('rankTransitionNextDivision').textContent = rankChange.next.split(' ').pop();
-            document.getElementById('rankTransitionTime').textContent = `${timeElapsed} s`;
-            document.getElementById('rankTransitionMargin').textContent = `+${RANKS[rankChange.tier - 1].timeLimit - timeElapsed} s`;
-            document.getElementById('rankTransitionNextChallenge').textContent =
-                `Prochain défi · ${nextRank.cols} × ${nextRank.rows} · ${nextRank.mines} mines · ${formatTime(nextRank.timeLimit)} max`;
+            document.getElementById('rankTransitionTime').textContent = nextRank.leaderboard
+                ? formatRankedTime(timeElapsedMs)
+                : `${timeElapsed} s`;
+            const remainingMs = previousRank.timeLimit * 1000 - timeElapsedMs;
+            document.getElementById('rankTransitionMargin').textContent = nextRank.leaderboard
+                ? `+${formatRankedTime(remainingMs)}`
+                : `+${previousRank.timeLimit - timeElapsed} s`;
+            document.getElementById('rankTransitionNextChallenge').textContent = nextRank.leaderboard
+                ? 'Nouveau défi · grille 30 × 16 · temps illimité · vise la première place mondiale.'
+                : `Prochain défi · ${nextRank.cols} × ${nextRank.rows} · ${nextRank.mines} mines · ${formatTime(nextRank.timeLimit)} max`;
             document.getElementById('rankTransitionContinue').disabled = false;
             document.getElementById('rankTransitionMenu').disabled = false;
             const setRankBadge = (emblem, rankName) => {
-                const badge = RANK_BADGES.find(item => rankName.startsWith(item.prefix)) || RANK_BADGES[0];
+                const badge = getRankBadge(rankName);
                 emblem.style.setProperty('--rank-glow', badge.glow);
                 emblem.style.setProperty('--rank-ink', badge.ink);
                 const icon = emblem.querySelector('.rank-transition-logo i');
@@ -3459,7 +4014,8 @@
             const describeRecordKey = key => {
                 const parts = key.split(':');
                 const isDaily = parts[0] === 'daily' && parts.length === 4;
-                const mode = isDaily ? 'daily' : parts[0];
+                const isTopRanked = parts[0] === 'ranked_top' && parts.length === 3;
+                const mode = isTopRanked ? 'ranked' : isDaily ? 'daily' : parts[0];
                 if (!modeNames[mode]) return null;
                 const date = isDaily ? parts[1] : '';
                 const grid = isDaily ? parts[2] : (parts[1] || 'Grille inconnue');
@@ -3467,8 +4023,10 @@
                 const gridLabel = mode === '3d'
                     ? (THREE_D_PRESETS[grid]?.name || grid)
                     : grid.replace(/x/g, '×');
-                const label = `${modeNames[mode]}${date ? ` · ${date}` : ''} · ${gridLabel} · ${mines} mines`;
-                return { mode, date, grid, mines, gridLabel, label };
+                const label = isTopRanked
+                    ? 'Classée · Démineur Top · record personnel'
+                    : `${modeNames[mode]}${date ? ` · ${date}` : ''} · ${gridLabel} · ${mines} mines`;
+                return { mode, date, grid, mines, gridLabel, label, milliseconds: isTopRanked };
             };
             const gamesPlayed = stats.gamesPlayed;
             const wins = Math.min(gamesPlayed, stats.wins);
@@ -3490,7 +4048,7 @@
             const bestTime = stats.bestTime != null ? `${stats.bestTime} s` : '--';
             document.getElementById('statsBestTimeDetail').textContent = bestTime;
             const bestRecord = Object.entries(stats.records || {})
-                .filter(([, seconds]) => seconds === stats.bestTime)
+                .filter(([key, seconds]) => !key.startsWith('ranked_top:') && seconds === stats.bestTime)
                 .map(([key]) => describeRecordKey(key))
                 .find(Boolean);
             document.getElementById('statsBestTimeContext').textContent = bestRecord?.label ||
@@ -3542,10 +4100,10 @@
             }
 
             const recordsByMode = Object.fromEntries(Object.keys(modeNames).map(mode => [mode, []]));
-            for (const [key, seconds] of Object.entries(stats.records || {})) {
+            for (const [key, recordTime] of Object.entries(stats.records || {})) {
                 const descriptor = describeRecordKey(key);
                 if (!descriptor || !recordsByMode[descriptor.mode]) continue;
-                recordsByMode[descriptor.mode].push({ ...descriptor, seconds });
+                recordsByMode[descriptor.mode].push({ ...descriptor, seconds: recordTime });
             }
             for (const [mode, records] of Object.entries(recordsByMode)) {
                 records.sort((a, b) => {
@@ -3578,7 +4136,9 @@
                     const label = document.createElement('span');
                     label.textContent = record.label;
                     const time = document.createElement('strong');
-                    time.textContent = `${record.seconds} s`;
+                    time.textContent = record.milliseconds
+                        ? formatRankedTime(record.seconds)
+                        : `${record.seconds} s`;
                     row.append(label, time);
                     recordsList.append(row);
                 });
@@ -3591,8 +4151,10 @@
             document.getElementById('statsCurrentRank').textContent = rank.name;
             document.getElementById('statsRankBar').style.width = `${((gameState.rankedTier + 1) / RANKS.length) * 100}%`;
             document.getElementById('statsRankNext').textContent = next
-                ? `Prochain palier : ${next.name} · ${next.cols}×${next.rows} · ${next.mines} mines · ${next.timeLimit} s max.`
-                : 'Rang ultime atteint : améliore tes records personnels sur la grille 30×16.';
+                ? next.leaderboard
+                    ? 'Prochain rang : Démineur Top · grille 30×16 sans limite, chrono au millième et classement mondial.'
+                    : `Prochain palier : ${next.name} · ${next.cols}×${next.rows} · ${next.mines} mines · ${next.timeLimit} s max.`
+                : 'Rang Démineur Top : améliore ton chrono au millième et vise la première place mondiale.';
         }
 
         function openModal(id) {
