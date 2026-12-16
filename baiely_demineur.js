@@ -107,6 +107,7 @@
             authSession: 'baiely_auth_session_v1',
             legacyMigrationOwner: 'baiely_legacy_stats_migration_owner_v1'
         };
+        const DEFAULT_CURSOR_COLOR = '#5795f2';
 
         const GRID_ZOOM_STEP_SIZE = 0.1;
         const MIN_GRID_ZOOM_STEP = -2;
@@ -149,7 +150,7 @@
         let accountDataLoaded = false;
         let accountSaveTimer = null;
         let accountSaveQueue = Promise.resolve();
-        let accountAuthMode = 'signup';
+        let accountAuthMode = 'login';
 
         function parseAccountSession(payload) {
             const session = payload?.session || payload;
@@ -401,12 +402,16 @@
                 volume: Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0.55,
                 keyBindings,
                 mouseBindings,
-                holdRevealEnabled: saved.holdRevealEnabled === true
+                holdRevealEnabled: saved.holdRevealEnabled === true,
+                cursorMode: ['default', 'arrow', 'crosshair'].includes(saved.cursorMode) ? saved.cursorMode : 'default',
+                cursorColor: typeof saved.cursorColor === 'string' && /^#[0-9a-f]{6}$/i.test(saved.cursorColor)
+                    ? saved.cursorColor.toLowerCase()
+                    : DEFAULT_CURSOR_COLOR
             };
         }
 
         function saveUserSettings() {
-            writeStorage(STORAGE_KEYS.settings, JSON.stringify({ audioEnabled, volume: audioVolume, keyBindings, mouseBindings, holdRevealEnabled }));
+            writeStorage(STORAGE_KEYS.settings, JSON.stringify({ audioEnabled, volume: audioVolume, keyBindings, mouseBindings, holdRevealEnabled, cursorMode, cursorColor }));
             updateKeyboardHelp();
             updateMouseHelp();
         }
@@ -494,6 +499,7 @@
         let timerStartedAt = 0;
         let timeElapsed = 0;
         let timeElapsedMs = 0;
+        let rankedTimeExpired = false;
         let gameTimerPaused = false;
         let flagsLeft = 0;
         let userSettings = loadUserSettings();
@@ -502,6 +508,8 @@
         let keyBindings = userSettings.keyBindings;
         let mouseBindings = userSettings.mouseBindings;
         let holdRevealEnabled = userSettings.holdRevealEnabled;
+        let cursorMode = userSettings.cursorMode;
+        let cursorColor = userSettings.cursorColor;
         const heldRevealKeys = new Set();
         let heldRevealPointerId = null;
         let lastHoldRevealCellId = null;
@@ -616,6 +624,8 @@
             loadGameData();
             refreshWorldLeaderboard();
             updateSettingsUI();
+            initCursorSettings();
+            applyCursorSettings();
             normalizeTheme();
             applySiteTheme(gameState.themeId);
             applySurfaceTheme(gameState.surfaceThemeId);
@@ -1272,9 +1282,18 @@
                 saveGameData();
                 await syncAccountGameData();
             }
-            document.getElementById('accountPinInput').value = '';
+            const usernameInput = document.getElementById('usernameInput');
+            const pinInput = document.getElementById('accountPinInput');
+            usernameInput.value = '';
+            pinInput.value = '';
+            usernameInput.blur();
+            pinInput.blur();
             await refreshWorldLeaderboard();
             showMenuScreen();
+            setTimeout(() => {
+                const loginScreen = document.getElementById('screenUsername');
+                if (loginScreen?.classList.contains('hidden')) loginScreen.remove();
+            }, 220);
         }
 
         async function submitAccountForm(event) {
@@ -1636,9 +1655,10 @@
             gameStarted = false;
             timeElapsed = 0;
             timeElapsedMs = 0;
+            rankedTimeExpired = false;
             document.getElementById('boardWrapper').classList.remove('mine-impact');
             document.getElementById('game3dArena').classList.remove('mine3d-impact', 'mine3d-secured');
-            document.getElementById('gameHud').classList.remove('game-ended', 'game-lost', 'game-won');
+            document.getElementById('gameHud').classList.remove('game-ended', 'game-lost', 'game-won', 'ranked-overtime');
             document.getElementById('gameBrandIcon').className = currentMode === '3d' ? `fa-solid ${active3DPreset.icon}` : 'fa-solid fa-bomb';
             document.getElementById('endGamePanel').classList.add('hidden');
             cancelRankTransition();
@@ -1646,6 +1666,9 @@
             resetLogicGenerationStatus();
             flagsLeft = mineCount;
             document.getElementById('timerDisplay').textContent = "000";
+            document.getElementById('timerDisplay').setAttribute('aria-label', 'Temps écoulé en secondes');
+            document.getElementById('rankedOvertimeLabel').classList.add('hidden');
+            document.getElementById('timerIcon').className = 'fa-solid fa-stopwatch text-cyan-400 text-sm';
             document.getElementById('minesCountDisplay').textContent = String(flagsLeft).padStart(2, '0');
 
             board = [];
@@ -2046,23 +2069,38 @@
         function updateGameTimer() {
             if (!timerInterval || gameOver) return;
             const elapsedMs = Math.max(0, Math.floor(performance.now() - timerStartedAt));
-            const hasTimeLimit = currentMode === 'daily' || (currentMode === 'ranked' && Number.isFinite(timeLimitSec));
-            timeElapsedMs = hasTimeLimit ? Math.min(elapsedMs, timeLimitSec * 1000) : elapsedMs;
+            const hasDailyTimeLimit = currentMode === 'daily';
+            const hasRankedTimeLimit = currentMode === 'ranked' && Number.isFinite(timeLimitSec);
+            const hasTimeLimit = hasDailyTimeLimit || hasRankedTimeLimit;
+            const deadlineMs = timeLimitSec * 1000;
+            if (hasRankedTimeLimit && elapsedMs >= deadlineMs && !rankedTimeExpired) {
+                rankedTimeExpired = true;
+                document.getElementById('gameHud').classList.add('ranked-overtime');
+                document.getElementById('rankedOvertimeLabel').classList.remove('hidden');
+                document.getElementById('timerIcon').className = 'fa-solid fa-triangle-exclamation text-sm';
+            }
+            timeElapsedMs = hasDailyTimeLimit ? Math.min(elapsedMs, deadlineMs) : elapsedMs;
             const elapsed = Math.floor(timeElapsedMs / 1000);
             const displayElapsed = hasTimeLimit ? Math.min(elapsed, timeLimitSec) : elapsed;
-            if (displayElapsed !== timeElapsed) {
-                timeElapsed = displayElapsed;
-            }
+            timeElapsed = elapsed;
             const timerDisplay = document.getElementById('timerDisplay');
             const preciseRankedTimer = currentMode === 'ranked' && RANKS[gameState.rankedTier]?.leaderboard;
-            timerDisplay.textContent = preciseRankedTimer
-                ? formatRankedTime(timeElapsedMs)
-                : String(timeElapsed).padStart(3, '0');
-            timerDisplay.setAttribute('aria-label', preciseRankedTimer ? 'Temps écoulé, précision à la milliseconde' : 'Temps écoulé en secondes');
-            if (hasTimeLimit && elapsedMs >= timeLimitSec * 1000) {
+            if (rankedTimeExpired) {
+                const overtimeSeconds = Math.max(0, Math.ceil((elapsedMs - deadlineMs) / 1000));
+                timerDisplay.textContent = overtimeSeconds < 60
+                    ? '+' + overtimeSeconds + 's'
+                    : '+' + Math.floor(overtimeSeconds / 60) + ':' + String(overtimeSeconds % 60).padStart(2, '0');
+                timerDisplay.setAttribute('aria-label', 'Temps d\u00e9pass\u00e9 de ' + overtimeSeconds + ' ' + (overtimeSeconds === 1 ? 'seconde' : 'secondes'));
+            } else {
+                timerDisplay.textContent = preciseRankedTimer
+                    ? formatRankedTime(timeElapsedMs)
+                    : String(displayElapsed).padStart(3, '0');
+                timerDisplay.setAttribute('aria-label', preciseRankedTimer ? 'Temps \u00e9coul\u00e9, pr\u00e9cision \u00e0 la milliseconde' : 'Temps \u00e9coul\u00e9 en secondes');
+            }
+            if (hasDailyTimeLimit && elapsedMs >= deadlineMs) {
                 stopTimer();
                 revealAllMines();
-                endGame(false, "Temps Écoulé !");
+                endGame(false, "Temps \u00c9coul\u00e9 !");
             }
         }
 
@@ -3577,7 +3615,13 @@
 
             gameHud.classList.remove('game-lost', 'game-won');
             gameHud.classList.add('game-ended', won ? 'game-won' : 'game-lost');
-            document.getElementById('endGameResultTitle').textContent = won && rankChange ? 'Promotion de rang' : titleMsg || (won ? 'Victoire !' : 'Partie terminée');
+            const timedOutRankedWin = won && currentMode === 'ranked' && rankedTimeExpired && !rankChange;
+            const resultTitle = won && rankChange
+                ? 'Promotion de rang'
+                : timedOutRankedWin
+                    ? 'Secteur s\u00e9curis\u00e9 - hors d\u00e9lai'
+                    : titleMsg || (won ? 'Victoire !' : 'Partie termin\u00e9e');
+            document.getElementById('endGameResultTitle').textContent = resultTitle;
             const hasPreciseRankTime = currentMode === 'ranked' && (
                 RANKS[gameState.rankedTier]?.leaderboard || rankChange?.tier === RANKS.length - 1
             );
@@ -4252,6 +4296,86 @@
                 : `${formatMouseButton(mouseBindings.reveal)} : ouvrir · ${formatMouseButton(mouseBindings.flag)} : drapeau`;
         }
 
+        function buildCustomCursorValue(mode, color) {
+            const arrowPath = 'M4 2v25l6.5-6.1 4.1 9.1 4.2-1.9-4.1-9.2 9.4-.2z';
+            const svg = mode === 'crosshair'
+                ? '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">' +
+                    '<path d="M16 3v7 M16 22v7 M3 16h7 M22 16h7" fill="none" stroke="#101827" stroke-width="4" stroke-linecap="round"/>' +
+                    '<path d="M16 3v7 M16 22v7 M3 16h7 M22 16h7" fill="none" stroke="' + color + '" stroke-width="2.2" stroke-linecap="round"/>' +
+                    '<circle cx="16" cy="16" r="4" fill="#101827"/><circle cx="16" cy="16" r="2.3" fill="' + color + '"/><circle cx="16" cy="16" r=".8" fill="#fff"/></svg>'
+                : '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">' +
+                    '<path d="' + arrowPath + '" fill="none" stroke="#101827" stroke-width="4" stroke-linejoin="round"/>' +
+                    '<path d="' + arrowPath + '" fill="' + color + '" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+            const hotspot = mode === 'crosshair' ? '16 16' : '4 2';
+            const fallback = mode === 'crosshair' ? 'crosshair' : 'auto';
+            return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '") ' + hotspot + ', ' + fallback;
+        }
+
+        function applyCursorSettings() {
+            const root = document.documentElement;
+            if (cursorMode === 'default') {
+                root.removeAttribute('data-site-cursor');
+                root.style.removeProperty('--site-cursor');
+                return;
+            }
+            root.setAttribute('data-site-cursor', cursorMode);
+            root.style.setProperty('--site-cursor', buildCustomCursorValue(cursorMode, cursorColor));
+        }
+
+        function updateCursorSettingsUI() {
+            const isCustomCursor = cursorMode !== 'default';
+            document.querySelectorAll('[data-cursor-mode]').forEach(button => {
+                const selected = button.dataset.cursorMode === cursorMode;
+                button.setAttribute('aria-pressed', String(selected));
+                button.classList.toggle('is-selected', selected);
+            });
+            document.querySelectorAll('[data-cursor-color]').forEach(button => {
+                const selected = button.dataset.cursorColor.toLowerCase() === cursorColor;
+                button.setAttribute('aria-pressed', String(selected));
+                button.disabled = !isCustomCursor;
+            });
+            const colorInput = document.getElementById('cursorColorInput');
+            if (colorInput) {
+                colorInput.value = cursorColor;
+                colorInput.disabled = !isCustomCursor;
+            }
+            const colorValue = document.getElementById('cursorColorValue');
+            if (colorValue) colorValue.textContent = cursorColor.toUpperCase();
+            const hint = document.getElementById('cursorSettingsHint');
+            if (hint) hint.textContent = isCustomCursor
+                ? 'Le curseur choisi s’affiche partout sur le site. Les champs de texte gardent leur curseur de saisie.'
+                : 'Le curseur système est utilisé. Choisis une autre forme pour personnaliser sa couleur.';
+        }
+
+        function setCursorMode(mode) {
+            if (!['default', 'arrow', 'crosshair'].includes(mode)) return;
+            cursorMode = mode;
+            applyCursorSettings();
+            saveUserSettings();
+            updateSettingsUI();
+            playSound('click');
+        }
+
+        function setCursorColor(color) {
+            if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) return;
+            cursorColor = color.toLowerCase();
+            applyCursorSettings();
+            saveUserSettings();
+            updateSettingsUI();
+        }
+
+        function initCursorSettings() {
+            document.getElementById('cursorModeOptions')?.addEventListener('click', event => {
+                const button = event.target instanceof Element ? event.target.closest('[data-cursor-mode]') : null;
+                if (button) setCursorMode(button.dataset.cursorMode);
+            });
+            document.getElementById('cursorColorPalette')?.addEventListener('click', event => {
+                const button = event.target instanceof Element ? event.target.closest('[data-cursor-color]') : null;
+                if (button && !button.disabled) setCursorColor(button.dataset.cursorColor);
+            });
+            document.getElementById('cursorColorInput')?.addEventListener('input', event => setCursorColor(event.currentTarget.value));
+        }
+
         function updateSettingsUI() {
             const soundToggle = document.getElementById('audioSettingToggle');
             if (soundToggle) {
@@ -4316,6 +4440,7 @@
             }
             updateKeyboardHelp();
             updateMouseHelp();
+            updateCursorSettingsUI();
             renderSettingsKeyboard();
             renderSettingsMouse();
         }
@@ -4665,6 +4790,9 @@
             activeMouseCapture = null;
             audioEnabled = true;
             audioVolume = 0.55;
+            cursorMode = 'default';
+            cursorColor = DEFAULT_CURSOR_COLOR;
+            applyCursorSettings();
             document.getElementById('audioPreviewStatus').textContent = '';
             document.getElementById('settingsMouseStatus').textContent = '';
             keyBindings = {
