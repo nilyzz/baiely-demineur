@@ -96,14 +96,15 @@
 
         <!-- 1. LOGIN SCREEN -->
         <div id="screenUsername" class="w-full max-w-md cyber-panel p-8 rounded-2xl flex flex-col items-center text-center animate-pop-in">
-            <div class="account-login-logo" aria-hidden="true">
-                <i class="fa-solid fa-bomb"></i>
+            <div class="w-20 h-20 rounded-2xl bg-cyan-500/10 border border-cyan-500/40 flex items-center justify-center text-cyan-400 text-4xl mb-6 shadow-lg shadow-cyan-500/10">
+                <i class="fa-solid fa-sparkles"></i>
             </div>
-            <h2 class="font-orbitron font-black text-2xl text-white mb-2 tracking-wider">BAIELY MINES</h2>
+            <h2 class="font-orbitron font-black text-2xl text-white mb-2 tracking-wider">Bienvenue sur Baiely Mines</h2>
+            <p class="text-xs text-slate-400 mb-5 font-medium">Crée un compte ou connecte-toi pour retrouver tes statistiques sur tes appareils.</p>
 
             <div class="account-mode-switch" role="group" aria-label="Choisir une action">
-                <button id="accountSignupMode" type="button" aria-pressed="false">Créer un compte</button>
-                <button id="accountLoginMode" type="button" class="is-active" aria-pressed="true">Se connecter</button>
+                <button id="accountSignupMode" type="button" class="is-active" aria-pressed="true">Créer un compte</button>
+                <button id="accountLoginMode" type="button" aria-pressed="false">Se connecter</button>
             </div>
             
             <form id="usernameForm" autocomplete="on" class="w-full flex flex-col gap-4">
@@ -118,15 +119,15 @@
                 <div class="relative">
                     <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-cyan-400"><i class="fa-solid fa-key" aria-hidden="true"></i></span>
                     <label for="accountPinInput" class="sr-only">Code PIN à quatre chiffres</label>
-                    <input name="password" autocomplete="current-password" inputmode="numeric" type="password" id="accountPinInput" placeholder="PIN à 4 chiffres" maxlength="4" minlength="4" pattern="[0-9]{4}" required
+                    <input name="password" autocomplete="new-password" inputmode="numeric" type="password" id="accountPinInput" placeholder="PIN à 4 chiffres" maxlength="4" minlength="4" pattern="[0-9]{4}" required
                         class="w-full pl-12 pr-4 py-3.5 rounded-xl bg-slate-950/80 border border-slate-700 text-white font-orbitron text-sm tracking-widest focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/20 transition">
                 </div>
                 <p id="accountAuthStatus" class="account-auth-status" role="status" aria-live="polite"></p>
                 <button id="accountSubmitButton" type="submit" onmouseenter="playHoverSound()" class="w-full py-4 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-white font-orbitron font-extrabold text-sm tracking-wider shadow-lg shadow-cyan-500/25 transition transform active:scale-95">
-                    Se connecter <i class="fa-solid fa-arrow-right ml-2"></i>
+                    Créer mon compte <i class="fa-solid fa-arrow-right ml-2"></i>
                 </button>
             </form>
-            <p class="account-auth-note">Pseudo public · PIN oublié = compte irrécupérable.</p>
+            <p class="account-auth-note">Pseudo unique et public : lettres sans accent, chiffres, tirets ou _. Le PIN est court : ne réutilise pas celui de ta banque ou de ton téléphone. Sans e-mail, un PIN oublié ne pourra pas être récupéré.</p>
         </div>
 
         <!-- Menu principal -->
@@ -243,9 +244,9 @@
                         <span id="minesCountDisplay" class="font-orbitron font-extrabold text-lg text-rose-400" aria-label="Mines restantes" aria-live="polite" aria-atomic="true">00</span>
                     </div>
 
-                    <div id="timerCounter" class="flex items-center gap-2 bg-slate-950/80 px-4 py-2 rounded-xl border border-slate-800">
-                        <i id="timerIcon" class="fa-solid fa-stopwatch text-cyan-400 text-sm" aria-hidden="true"></i>
-                        <span class="ranked-timer-readout"><small id="rankedOvertimeLabel" class="ranked-overtime-label hidden" aria-live="polite">HORS TEMPS</small><span id="timerDisplay" class="font-orbitron font-extrabold text-lg text-cyan-300" aria-label="Temps écoulé en secondes">000</span></span>
+                    <div class="flex items-center gap-2 bg-slate-950/80 px-4 py-2 rounded-xl border border-slate-800">
+                        <i class="fa-solid fa-stopwatch text-cyan-400 text-sm"></i>
+                        <span id="timerDisplay" class="font-orbitron font-extrabold text-lg text-cyan-300" aria-label="Temps écoulé en secondes">000</span>
                     </div>
                 </div>
 
@@ -410,51 +411,6 @@
                     </div>
                 </div>
             </aside>
-            <section class="cursor-settings cyber-panel" aria-labelledby="cursorSettingsTitle">
-                <div class="cursor-settings-header">
-                    <div>
-                        <p class="eyebrow">Curseur</p>
-                        <h3 id="cursorSettingsTitle">Choisis ton curseur</h3>
-                        <p>Personnalise le pointeur affiché sur le site, sans ajouter de curseur en superposition.</p>
-                    </div>
-                    <span class="cursor-settings-mark" aria-hidden="true"><i class="fa-solid fa-arrow-pointer"></i></span>
-                </div>
-                <div class="cursor-settings-layout">
-                    <fieldset class="cursor-mode-fieldset">
-                        <legend>Forme</legend>
-                        <div id="cursorModeOptions" class="cursor-mode-options" role="group" aria-label="Forme du curseur">
-                            <button type="button" class="cursor-mode-option is-selected" data-cursor-mode="default" aria-pressed="true">
-                                <span class="cursor-mode-icon" aria-hidden="true"><i class="fa-solid fa-arrow-pointer"></i></span>
-                                <span class="cursor-mode-copy"><strong>Par défaut</strong><small>Curseur du système</small></span>
-                            </button>
-                            <button type="button" class="cursor-mode-option" data-cursor-mode="arrow" aria-pressed="false">
-                                <span class="cursor-mode-icon" aria-hidden="true"><i class="fa-solid fa-arrow-pointer"></i></span>
-                                <span class="cursor-mode-copy"><strong>Flèche colorée</strong><small>Simple et visible</small></span>
-                            </button>
-                            <button type="button" class="cursor-mode-option" data-cursor-mode="crosshair" aria-pressed="false">
-                                <span class="cursor-mode-icon" aria-hidden="true"><i class="fa-solid fa-crosshairs"></i></span>
-                                <span class="cursor-mode-copy"><strong>Réticule</strong><small>Repère de précision</small></span>
-                            </button>
-                        </div>
-                    </fieldset>
-                    <div class="cursor-color-settings">
-                        <div class="cursor-color-heading"><span>Couleur</span><output id="cursorColorValue">#5795F2</output></div>
-                        <div id="cursorColorPalette" class="cursor-color-palette" role="group" aria-label="Couleurs du curseur">
-                            <button type="button" class="cursor-color-option" data-cursor-color="#5795f2" style="--cursor-swatch:#5795f2" aria-label="Bleu" title="Bleu" aria-pressed="false"><span></span></button>
-                            <button type="button" class="cursor-color-option" data-cursor-color="#45c9b0" style="--cursor-swatch:#45c9b0" aria-label="Turquoise" title="Turquoise" aria-pressed="false"><span></span></button>
-                            <button type="button" class="cursor-color-option" data-cursor-color="#a277ee" style="--cursor-swatch:#a277ee" aria-label="Violet" title="Violet" aria-pressed="false"><span></span></button>
-                            <button type="button" class="cursor-color-option" data-cursor-color="#f075a5" style="--cursor-swatch:#f075a5" aria-label="Rose" title="Rose" aria-pressed="false"><span></span></button>
-                            <button type="button" class="cursor-color-option" data-cursor-color="#f0b84b" style="--cursor-swatch:#f0b84b" aria-label="Ambre" title="Ambre" aria-pressed="false"><span></span></button>
-                            <button type="button" class="cursor-color-option" data-cursor-color="#a8cc52" style="--cursor-swatch:#a8cc52" aria-label="Vert" title="Vert" aria-pressed="false"><span></span></button>
-                        </div>
-                        <label class="cursor-custom-color" for="cursorColorInput">
-                            <span><i class="fa-solid fa-eye-dropper" aria-hidden="true"></i> Couleur personnalisée</span>
-                            <input id="cursorColorInput" type="color" value="#5795f2" aria-label="Choisir une couleur personnalisée">
-                        </label>
-                    </div>
-                </div>
-                <p id="cursorSettingsHint" class="cursor-settings-hint" role="status" aria-live="polite">Le curseur système est utilisé. Choisis une autre forme pour personnaliser sa couleur.</p>
-            </section>
         </div>
 
         <!-- Page de statistiques -->
