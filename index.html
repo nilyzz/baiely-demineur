@@ -96,15 +96,14 @@
 
         <!-- 1. LOGIN SCREEN -->
         <div id="screenUsername" class="w-full max-w-md cyber-panel p-8 rounded-2xl flex flex-col items-center text-center animate-pop-in">
-            <div class="w-20 h-20 rounded-2xl bg-cyan-500/10 border border-cyan-500/40 flex items-center justify-center text-cyan-400 text-4xl mb-6 shadow-lg shadow-cyan-500/10">
-                <i class="fa-solid fa-sparkles"></i>
+            <div class="w-20 h-20 rounded-2xl bg-cyan-500/10 border border-cyan-500/40 flex items-center justify-center text-cyan-400 text-4xl mb-6 shadow-lg shadow-cyan-500/10" aria-hidden="true">
+                <i class="fa-solid fa-bomb"></i>
             </div>
-            <h2 class="font-orbitron font-black text-2xl text-white mb-2 tracking-wider">Bienvenue sur Baiely Mines</h2>
-            <p class="text-xs text-slate-400 mb-5 font-medium">Crée un compte ou connecte-toi pour retrouver tes statistiques sur tes appareils.</p>
+            <h2 class="font-orbitron font-black text-2xl text-white mb-2 tracking-wider">Baiely Mines</h2>
 
             <div class="account-mode-switch" role="group" aria-label="Choisir une action">
-                <button id="accountSignupMode" type="button" class="is-active" aria-pressed="true">Créer un compte</button>
-                <button id="accountLoginMode" type="button" aria-pressed="false">Se connecter</button>
+                <button id="accountLoginMode" type="button" class="is-active" aria-pressed="true">Se connecter</button>
+                <button id="accountSignupMode" type="button" aria-pressed="false">Créer un compte</button>
             </div>
             
             <form id="usernameForm" autocomplete="on" class="w-full flex flex-col gap-4">
@@ -119,15 +118,15 @@
                 <div class="relative">
                     <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-cyan-400"><i class="fa-solid fa-key" aria-hidden="true"></i></span>
                     <label for="accountPinInput" class="sr-only">Code PIN à quatre chiffres</label>
-                    <input name="password" autocomplete="new-password" inputmode="numeric" type="password" id="accountPinInput" placeholder="PIN à 4 chiffres" maxlength="4" minlength="4" pattern="[0-9]{4}" required
+                    <input name="password" autocomplete="current-password" inputmode="numeric" type="password" id="accountPinInput" placeholder="PIN à 4 chiffres" maxlength="4" minlength="4" pattern="[0-9]{4}" required
                         class="w-full pl-12 pr-4 py-3.5 rounded-xl bg-slate-950/80 border border-slate-700 text-white font-orbitron text-sm tracking-widest focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/20 transition">
                 </div>
-                <p id="accountAuthStatus" class="account-auth-status" role="status" aria-live="polite"></p>
-                <button id="accountSubmitButton" type="submit" onmouseenter="playHoverSound()" class="w-full py-4 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-white font-orbitron font-extrabold text-sm tracking-wider shadow-lg shadow-cyan-500/25 transition transform active:scale-95">
-                    Créer mon compte <i class="fa-solid fa-arrow-right ml-2"></i>
+                <button id="accountSubmitButton" type="submit" aria-live="polite" aria-busy="false" onmouseenter="playHoverSound()" class="w-full py-4 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-white font-orbitron font-extrabold text-sm tracking-wider shadow-lg shadow-cyan-500/25 transition transform active:scale-95">
+                    Se connecter <i class="fa-solid fa-arrow-right ml-2" aria-hidden="true"></i>
                 </button>
+                <p id="accountAuthStatus" class="account-auth-status" role="status" aria-live="polite"></p>
             </form>
-            <p class="account-auth-note">Pseudo unique et public : lettres sans accent, chiffres, tirets ou _. Le PIN est court : ne réutilise pas celui de ta banque ou de ton téléphone. Sans e-mail, un PIN oublié ne pourra pas être récupéré.</p>
+            <p class="account-auth-note">Pseudo public · PIN oublié non récupérable</p>
         </div>
 
         <!-- Menu principal -->
@@ -374,6 +373,54 @@
                 </button>
             </header>
 
+            <section class="appearance-cursor-settings cyber-panel" aria-labelledby="appearanceCursorTitle">
+                <div class="appearance-cursor-heading">
+                    <h3 id="appearanceCursorTitle">Curseur</h3>
+                    <span class="appearance-cursor-mark" aria-hidden="true"><i class="fa-solid fa-arrow-pointer"></i></span>
+                </div>
+                <div class="appearance-cursor-controls">
+                    <div class="appearance-cursor-group" role="group" aria-label="Forme du curseur">
+                        <span class="appearance-cursor-label">Forme</span>
+                        <div class="cursor-shape-options">
+                            <button type="button" class="cursor-shape-option" data-cursor-mode="default" aria-pressed="true">
+                                <i class="fa-solid fa-arrow-pointer" aria-hidden="true"></i><span>Défaut</span>
+                            </button>
+                            <button type="button" class="cursor-shape-option" data-cursor-mode="arrow" aria-pressed="false">
+                                <i class="fa-solid fa-arrow-pointer" aria-hidden="true"></i><span>Flèche</span>
+                            </button>
+                            <button type="button" class="cursor-shape-option" data-cursor-mode="crosshair" aria-pressed="false">
+                                <i class="fa-solid fa-crosshairs" aria-hidden="true"></i><span>Viseur</span>
+                            </button>
+                            <button type="button" class="cursor-shape-option" data-cursor-mode="dot" aria-pressed="false">
+                                <i class="fa-solid fa-circle" aria-hidden="true"></i><span>Point</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="cursorColorGroup" class="appearance-cursor-group" role="group" aria-label="Couleur du curseur">
+                        <span class="appearance-cursor-label">Couleur</span>
+                        <div class="cursor-color-options">
+                            <button type="button" class="cursor-color-option" data-cursor-color="#ff6b6b" style="--cursor-swatch: #ff6b6b" aria-label="Rouge" title="Rouge" aria-pressed="false"></button>
+                            <button type="button" class="cursor-color-option" data-cursor-color="#ffa24c" style="--cursor-swatch: #ffa24c" aria-label="Orange" title="Orange" aria-pressed="false"></button>
+                            <button type="button" class="cursor-color-option" data-cursor-color="#e4d44a" style="--cursor-swatch: #e4d44a" aria-label="Jaune" title="Jaune" aria-pressed="false"></button>
+                            <button type="button" class="cursor-color-option" data-cursor-color="#a8cc52" style="--cursor-swatch: #a8cc52" aria-label="Vert" title="Vert" aria-pressed="false"></button>
+                            <button type="button" class="cursor-color-option" data-cursor-color="#48c7d9" style="--cursor-swatch: #48c7d9" aria-label="Cyan" title="Cyan" aria-pressed="true"></button>
+                            <button type="button" class="cursor-color-option" data-cursor-color="#5795f2" style="--cursor-swatch: #5795f2" aria-label="Bleu" title="Bleu" aria-pressed="false"></button>
+                            <button type="button" class="cursor-color-option" data-cursor-color="#a277ee" style="--cursor-swatch: #a277ee" aria-label="Violet" title="Violet" aria-pressed="false"></button>
+                            <button type="button" class="cursor-color-option" data-cursor-color="#f075a5" style="--cursor-swatch: #f075a5" aria-label="Rose" title="Rose" aria-pressed="false"></button>
+                            <label class="cursor-color-custom" title="Couleur personnalisée">
+                                <input id="cursorCustomColor" type="color" value="#48c7d9" aria-label="Choisir une couleur personnalisée">
+                            </label>
+                        </div>
+                    </div>
+                    <div class="appearance-cursor-group" role="group" aria-label="Taille du curseur">
+                        <span class="appearance-cursor-label">Taille</span>
+                        <div class="cursor-size-control">
+                            <input id="cursorSizeRange" class="cursor-size-slider" type="range" min="12" max="40" step="2" value="20" aria-label="Taille du curseur">
+                            <output id="cursorSizeValue" class="cursor-size-value" for="cursorSizeRange">20 px</output>
+                        </div>
+                    </div>
+                </div>
+            </section>
             <section class="appearance-settings cyber-panel" aria-label="Réglages des couleurs">
                 <div class="theme-tabs" role="group" aria-label="Catégories de couleurs">
                     <button type="button" class="theme-tab is-active" data-theme-category="background" aria-pressed="true">Fond</button>
@@ -750,7 +797,7 @@
                         <p id="mouseHelpText" class="help-guide-control"><i class="fa-solid fa-computer-mouse" aria-hidden="true"></i><span><strong>Souris</strong> · <span class="help-guide-rule-copy"></span></span></p>
                         <p id="keyboardHelpText" class="help-guide-control"><i class="fa-solid fa-keyboard" aria-hidden="true"></i><span><strong>Clavier</strong> · <span class="help-guide-rule-copy"></span></span></p>
                     </div>
-                    <p id="rankedRule" class="help-guide-objective help-guide-rule--ranked"><i class="fa-solid fa-ranking-star" aria-hidden="true"></i><span><strong>Classé :</strong> le chrono démarre au premier clic. Gagne avant sa fin pour passer au rang suivant. Après Démineur I, Démineur Top ouvre le classement mondial.</span></p>
+                    <p id="rankedRule" class="help-guide-objective help-guide-rule--ranked"><i class="fa-solid fa-ranking-star" aria-hidden="true"></i><span><strong>Classé :</strong> le chrono démarre au premier clic. Gagne avant la limite pour passer au rang suivant. Après la limite, tu peux finir la grille, mais le rang ne sera pas validé. Après Démineur I, Démineur Top ouvre le classement mondial.</span></p>
                 </section>
                 <section id="helpGuideRanking" class="help-guide-ranking" aria-labelledby="helpGuideRanksTitle">
                     <header class="help-guide-rank-header">

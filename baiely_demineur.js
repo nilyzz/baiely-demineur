@@ -149,7 +149,7 @@
         let accountDataLoaded = false;
         let accountSaveTimer = null;
         let accountSaveQueue = Promise.resolve();
-        let accountAuthMode = 'signup';
+        let accountAuthMode = 'login';
 
         function parseAccountSession(payload) {
             const session = payload?.session || payload;
@@ -431,6 +431,9 @@
                 themeId: 'bleu',
                 surfaceThemeId: 'bleu',
                 gridThemeId: 'bleu',
+                cursorMode: 'default',
+                cursorColor: '#48c7d9',
+                cursorSize: 20,
                 stats: { gamesPlayed: 0, wins: 0, bestTime: null, records: {}, revealedCells: 0, totalTime: 0, timedGames: 0, modes: {} }
             };
         }
@@ -495,6 +498,7 @@
         let timeElapsed = 0;
         let timeElapsedMs = 0;
         let gameTimerPaused = false;
+        let rankedTimeExpired = false;
         let flagsLeft = 0;
         let userSettings = loadUserSettings();
         let audioEnabled = userSettings.audioEnabled;
@@ -624,6 +628,15 @@
             initSiteButtonKeyboardActivation();
             initBoardInteractions();
             init3DBoardInteractions();
+            const cursorSettings = document.querySelector('.appearance-cursor-settings');
+            cursorSettings?.addEventListener('click', event => {
+                const button = event.target instanceof Element ? event.target.closest('[data-cursor-mode], [data-cursor-color]') : null;
+                if (!button) return;
+                if (button.hasAttribute('data-cursor-mode')) selectCursorMode(button.dataset.cursorMode);
+                else selectCursorColor(button.dataset.cursorColor);
+            });
+            document.getElementById('cursorCustomColor')?.addEventListener('input', event => selectCursorColor(event.target.value));
+            document.getElementById('cursorSizeRange')?.addEventListener('input', event => selectCursorSize(event.target.value));
             document.getElementById('screenSettings').addEventListener('click', (event) => {
                 if (!activeKeyCapture) return;
                 const target = event.target instanceof Element ? event.target : null;
@@ -1164,7 +1177,7 @@
                 : 'Le chiffre indique le nombre de mines parmi les 8&nbsp;cases voisines, diagonales comprises.';
             document.getElementById('rankedRule').innerHTML = gameState.rankedTier === RANKS.length - 1
                 ? '<i class="fa-solid fa-ranking-star" aria-hidden="true"></i><span><strong>Démineur Top :</strong> grille 30×16, sans limite de temps. Ton temps au millième alimente le classement mondial.</span>'
-                : '<i class="fa-solid fa-ranking-star" aria-hidden="true"></i><span><strong>Classé :</strong> le chrono démarre au premier clic. Gagne avant la limite affichée pour passer au rang suivant. Après Démineur I, Démineur Top ouvre le classement mondial.</span>';
+                : '<i class="fa-solid fa-ranking-star" aria-hidden="true"></i><span><strong>Classé :</strong> le chrono démarre au premier clic. Gagne avant la limite affichée pour passer au rang suivant. Après la limite, tu peux finir la grille, mais le rang ne sera pas validé. Après Démineur I, Démineur Top ouvre le classement mondial.</span>';
             document.getElementById('helpSafeStartRule').innerHTML = is3d
                 ? 'La case de départ et toutes ses voisines, même de l’autre côté d’une arête, sont sans mine.'
                 : 'La case de départ et ses 8&nbsp;voisines sont sans mine.';
@@ -1184,6 +1197,15 @@
             status.dataset.state = state;
         }
 
+        function updateAccountSubmitButton(isLoading = false) {
+            const signup = accountAuthMode === 'signup';
+            const submitButton = document.getElementById('accountSubmitButton');
+            submitButton.innerHTML = isLoading
+                ? `<i class="fa-solid fa-spinner fa-spin mr-2" aria-hidden="true"></i>${signup ? 'Création…' : 'Connexion…'}`
+                : `${signup ? 'Créer mon compte' : 'Se connecter'} <i class="fa-solid fa-arrow-right ml-2" aria-hidden="true"></i>`;
+            submitButton.setAttribute('aria-busy', String(isLoading));
+        }
+
         function setAccountAuthMode(mode) {
             accountAuthMode = mode === 'login' ? 'login' : 'signup';
             const signup = accountAuthMode === 'signup';
@@ -1191,9 +1213,7 @@
             document.getElementById('accountLoginMode').classList.toggle('is-active', !signup);
             document.getElementById('accountSignupMode').setAttribute('aria-pressed', String(signup));
             document.getElementById('accountLoginMode').setAttribute('aria-pressed', String(!signup));
-            document.getElementById('accountSubmitButton').innerHTML = signup
-                ? 'Créer mon compte <i class="fa-solid fa-arrow-right ml-2" aria-hidden="true"></i>'
-                : 'Se connecter <i class="fa-solid fa-arrow-right ml-2" aria-hidden="true"></i>';
+            updateAccountSubmitButton();
             document.getElementById('accountPinInput').setAttribute('autocomplete', signup ? 'new-password' : 'current-password');
             setAccountAuthStatus('');
         }
@@ -1287,11 +1307,14 @@
                 return;
             }
             submitButton.disabled = true;
-            setAccountAuthStatus(accountAuthMode === 'signup' ? 'Création du compte…' : 'Connexion…', 'loading');
-            const legacyGameData = accountAuthMode === 'signup' && !readStorage(STORAGE_KEYS.legacyMigrationOwner)
-                ? JSON.parse(JSON.stringify(gameState))
-                : null;
+            setAccountAuthStatus('');
+            updateAccountSubmitButton(true);
+            document.getElementById('accountSignupMode').disabled = true;
+            document.getElementById('accountLoginMode').disabled = true;
             try {
+                const legacyGameData = accountAuthMode === 'signup' && !readStorage(STORAGE_KEYS.legacyMigrationOwner)
+                    ? JSON.parse(JSON.stringify(gameState))
+                    : null;
                 const email = await getSyntheticAccountEmail(username);
                 const password = `Baiely!${pin}`;
                 let payload;
@@ -1319,6 +1342,9 @@
                 setAccountAuthStatus(accountAuthErrorMessage(error));
             } finally {
                 submitButton.disabled = false;
+                document.getElementById('accountSignupMode').disabled = false;
+                document.getElementById('accountLoginMode').disabled = false;
+                updateAccountSubmitButton();
             }
         }
 
@@ -1337,6 +1363,11 @@
         document.getElementById('accountSignupMode').addEventListener('click', () => setAccountAuthMode('signup'));
         document.getElementById('accountLoginMode').addEventListener('click', () => setAccountAuthMode('login'));
         document.getElementById('usernameForm').addEventListener('submit', submitAccountForm);
+        document.getElementById('accountPinInput').addEventListener('input', event => {
+            const pinInput = event.currentTarget;
+            const digitsOnly = pinInput.value.replace(/\D/g, '').slice(0, 4);
+            if (pinInput.value !== digitsOnly) pinInput.value = digitsOnly;
+        });
 
         async function logoutAccount() {
             await syncAccountGameData();
@@ -1404,7 +1435,7 @@
                 gameRankInfo.textContent = 'Choisis une grille';
                 document.getElementById('minesCountDisplay').textContent = '';
                 document.getElementById('timerDisplay').textContent = '';
-                gameHud.classList.remove('game-ended', 'game-lost', 'game-won');
+                gameHud.classList.remove('game-ended', 'game-lost', 'game-won', 'game-time-expired', 'ranked-time-expired');
                 document.getElementById('gameBrandIcon').className = 'fa-solid fa-bomb';
                 endGamePanel.classList.add('hidden');
                 showGameScreen();
@@ -1501,7 +1532,7 @@
             document.getElementById('minesCountDisplay').textContent = '';
             document.getElementById('timerDisplay').textContent = '';
             document.getElementById('endGamePanel').classList.add('hidden');
-            document.getElementById('gameHud').classList.remove('game-ended', 'game-lost', 'game-won');
+            document.getElementById('gameHud').classList.remove('game-ended', 'game-lost', 'game-won', 'game-time-expired', 'ranked-time-expired');
             document.getElementById('gameBrandIcon').className = 'fa-solid fa-cube';
             document.querySelectorAll('[data-3d-preset]').forEach(button => {
                 const selected = button.dataset['3dPreset'] === active3DPresetId;
@@ -1634,11 +1665,12 @@
             gameOver = false;
             gameWon = false;
             gameStarted = false;
+            rankedTimeExpired = false;
             timeElapsed = 0;
             timeElapsedMs = 0;
             document.getElementById('boardWrapper').classList.remove('mine-impact');
             document.getElementById('game3dArena').classList.remove('mine3d-impact', 'mine3d-secured');
-            document.getElementById('gameHud').classList.remove('game-ended', 'game-lost', 'game-won');
+            document.getElementById('gameHud').classList.remove('game-ended', 'game-lost', 'game-won', 'game-time-expired', 'ranked-time-expired');
             document.getElementById('gameBrandIcon').className = currentMode === '3d' ? `fa-solid ${active3DPreset.icon}` : 'fa-solid fa-bomb';
             document.getElementById('endGamePanel').classList.add('hidden');
             cancelRankTransition();
@@ -2046,10 +2078,11 @@
         function updateGameTimer() {
             if (!timerInterval || gameOver) return;
             const elapsedMs = Math.max(0, Math.floor(performance.now() - timerStartedAt));
-            const hasTimeLimit = currentMode === 'daily' || (currentMode === 'ranked' && Number.isFinite(timeLimitSec));
-            timeElapsedMs = hasTimeLimit ? Math.min(elapsedMs, timeLimitSec * 1000) : elapsedMs;
+            const hasDailyTimeLimit = currentMode === 'daily';
+            const hasRankedTimeLimit = currentMode === 'ranked' && Number.isFinite(timeLimitSec);
+            timeElapsedMs = hasDailyTimeLimit ? Math.min(elapsedMs, timeLimitSec * 1000) : elapsedMs;
             const elapsed = Math.floor(timeElapsedMs / 1000);
-            const displayElapsed = hasTimeLimit ? Math.min(elapsed, timeLimitSec) : elapsed;
+            const displayElapsed = hasDailyTimeLimit ? Math.min(elapsed, timeLimitSec) : elapsed;
             if (displayElapsed !== timeElapsed) {
                 timeElapsed = displayElapsed;
             }
@@ -2058,8 +2091,14 @@
             timerDisplay.textContent = preciseRankedTimer
                 ? formatRankedTime(timeElapsedMs)
                 : String(timeElapsed).padStart(3, '0');
-            timerDisplay.setAttribute('aria-label', preciseRankedTimer ? 'Temps écoulé, précision à la milliseconde' : 'Temps écoulé en secondes');
-            if (hasTimeLimit && elapsedMs >= timeLimitSec * 1000) {
+            timerDisplay.setAttribute('aria-label', rankedTimeExpired
+                ? `Temps dépassé, ${timeElapsed} secondes écoulées`
+                : preciseRankedTimer ? 'Temps écoulé, précision à la milliseconde' : 'Temps écoulé en secondes');
+            if (hasRankedTimeLimit && elapsedMs >= timeLimitSec * 1000 && !rankedTimeExpired) {
+                rankedTimeExpired = true;
+                document.getElementById('gameHud').classList.add('ranked-time-expired');
+            }
+            if (hasDailyTimeLimit && elapsedMs >= timeLimitSec * 1000) {
                 stopTimer();
                 revealAllMines();
                 endGame(false, "Temps Écoulé !");
@@ -3575,19 +3614,22 @@
                 }
             } else if (!won) playMineImpact();
 
-            gameHud.classList.remove('game-lost', 'game-won');
-            gameHud.classList.add('game-ended', won ? 'game-won' : 'game-lost');
-            document.getElementById('endGameResultTitle').textContent = won && rankChange ? 'Promotion de rang' : titleMsg || (won ? 'Victoire !' : 'Partie terminée');
+            const completedAfterRankedTimeout = won && currentMode === 'ranked' && rankedTimeExpired;
+            gameHud.classList.remove('game-lost', 'game-won', 'game-time-expired');
+            gameHud.classList.add('game-ended', completedAfterRankedTimeout ? 'game-time-expired' : won ? 'game-won' : 'game-lost');
+            document.getElementById('endGameResultTitle').textContent = completedAfterRankedTimeout
+                ? 'Grille terminée · temps dépassé'
+                : won && rankChange ? 'Promotion de rang' : titleMsg || (won ? 'Victoire !' : 'Partie terminée');
             const hasPreciseRankTime = currentMode === 'ranked' && (
                 RANKS[gameState.rankedTier]?.leaderboard || rankChange?.tier === RANKS.length - 1
             );
             document.getElementById('endGameResultTime').textContent = hasPreciseRankTime
                 ? formatRankedTime(timeElapsedMs)
                 : `${timeElapsed} s`;
-            document.getElementById('gameBrandIcon').className = `fa-solid ${won ? 'fa-trophy' : 'fa-bomb'}`;
+            document.getElementById('gameBrandIcon').className = `fa-solid ${completedAfterRankedTimeout ? 'fa-clock' : won ? 'fa-trophy' : 'fa-bomb'}`;
             endGamePanel.classList.remove('hidden');
             if (won && rankChange) startRankTransition(rankChange);
-            else if (won) celebrateWin();
+            else if (won && !completedAfterRankedTimeout) celebrateWin();
         }
 
         function cancelRankTransition() {
@@ -3764,13 +3806,102 @@
             if (!SITE_THEMES.some(theme => theme.id === gameState.themeId)) gameState.themeId = legacyThemeByColor[legacyColor] || 'bleu';
             if (!SURFACE_THEMES.some(theme => theme.id === gameState.surfaceThemeId)) gameState.surfaceThemeId = 'bleu';
             if (!GRID_THEMES.some(theme => theme.id === gameState.gridThemeId)) gameState.gridThemeId = 'bleu';
+            if (!['default', 'arrow', 'crosshair', 'dot'].includes(gameState.cursorMode)) gameState.cursorMode = 'default';
+            if (typeof gameState.cursorColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(gameState.cursorColor)) gameState.cursorColor = '#48c7d9';
+            const cursorSize = Number(gameState.cursorSize);
+            gameState.cursorSize = Number.isFinite(cursorSize) ? Math.max(12, Math.min(40, Math.round(cursorSize / 2) * 2)) : 20;
             delete gameState.coins;
             delete gameState.cosmetics;
             delete gameState.unlockedCosmetics;
             delete gameState.currentTheme;
+            applyCursorSettings();
             saveGameData();
         }
 
+        function createCursorImage(mode, color, size) {
+            const arrowPath = 'M5 2 L5 24 L11 18 L15 29 L20 27 L16 16 L25 15 Z';
+            const artwork = mode === 'arrow'
+                ? `<path d="${arrowPath}" fill="${color}" stroke="#f8fafc" stroke-width="5" stroke-linejoin="round"/><path d="${arrowPath}" fill="${color}" stroke="#111820" stroke-width="2.2" stroke-linejoin="round"/>`
+                : mode === 'dot'
+                    ? `<circle cx="16" cy="16" r="8" fill="#f8fafc"/><circle cx="16" cy="16" r="6" fill="#111820"/><circle cx="16" cy="16" r="4" fill="${color}"/>`
+                    : `<g fill="none" stroke-linecap="round"><path d="M16 2v9m0 10v9M2 16h9m10 0h9" stroke="#f8fafc" stroke-width="5"/><circle cx="16" cy="16" r="3" stroke="#f8fafc" stroke-width="5"/><path d="M16 2v9m0 10v9M2 16h9m10 0h9" stroke="#111820" stroke-width="3"/><circle cx="16" cy="16" r="3" stroke="#111820" stroke-width="3"/><path d="M16 2v9m0 10v9M2 16h9m10 0h9" stroke="${color}" stroke-width="1.5"/><circle cx="16" cy="16" r="3" stroke="${color}" stroke-width="1.5"/><circle cx="16" cy="16" r="1" fill="${color}" stroke="none"/></g>`;
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 32 32">${artwork}</svg>`;
+            return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        }
+
+        function applyCursorSettings() {
+            const root = document.documentElement;
+            if (gameState.cursorMode === 'default') {
+                delete root.dataset.appCursor;
+                root.style.removeProperty('--app-custom-cursor');
+            } else {
+                const isArrow = gameState.cursorMode === 'arrow';
+                const image = createCursorImage(gameState.cursorMode, gameState.cursorColor, gameState.cursorSize);
+                const hotspot = isArrow
+                    ? `${Math.max(1, Math.round(gameState.cursorSize * 5 / 32))} ${Math.max(1, Math.round(gameState.cursorSize * 2 / 32))}`
+                    : `${Math.floor(gameState.cursorSize / 2)} ${Math.floor(gameState.cursorSize / 2)}`;
+                const fallback = gameState.cursorMode === 'crosshair' ? 'crosshair' : 'default';
+                root.dataset.appCursor = gameState.cursorMode;
+                root.style.setProperty('--app-custom-cursor', `url("${image}") ${hotspot}, ${fallback}`);
+            }
+            renderCursorSettings();
+        }
+
+        function renderCursorSettings() {
+            document.querySelectorAll('[data-cursor-mode]').forEach(button => {
+                const selected = button.dataset.cursorMode === gameState.cursorMode;
+                button.setAttribute('aria-pressed', String(selected));
+                button.classList.toggle('is-selected', selected);
+            });
+            document.querySelectorAll('[data-cursor-color]').forEach(button => {
+                const selected = button.dataset.cursorColor.toLowerCase() === gameState.cursorColor.toLowerCase();
+                button.setAttribute('aria-pressed', String(selected));
+                button.classList.toggle('is-selected', selected);
+            });
+            const colorsDisabled = gameState.cursorMode === 'default';
+            document.querySelectorAll('[data-cursor-color]').forEach(button => { button.disabled = colorsDisabled; });
+            const colorGroup = document.getElementById('cursorColorGroup');
+            if (colorGroup) {
+                colorGroup.classList.toggle('is-disabled', colorsDisabled);
+                colorGroup.setAttribute('aria-disabled', String(colorsDisabled));
+            }
+            const colorInput = document.getElementById('cursorCustomColor');
+            if (colorInput) {
+                colorInput.disabled = colorsDisabled;
+                if (colorInput.value.toLowerCase() !== gameState.cursorColor.toLowerCase()) colorInput.value = gameState.cursorColor;
+            }
+            const sizeSlider = document.getElementById('cursorSizeRange');
+            const sizeOutput = document.getElementById('cursorSizeValue');
+            if (sizeSlider) {
+                sizeSlider.value = String(gameState.cursorSize);
+                sizeSlider.disabled = gameState.cursorMode === 'default';
+                sizeSlider.setAttribute('aria-valuetext', String(gameState.cursorSize) + ' pixels');
+            }
+            if (sizeOutput) sizeOutput.textContent = String(gameState.cursorSize) + ' px';
+        }
+
+        function selectCursorMode(mode) {
+            if (!['default', 'arrow', 'crosshair', 'dot'].includes(mode)) return;
+            gameState.cursorMode = mode;
+            applyCursorSettings();
+            saveGameData();
+            playSound('click');
+        }
+
+        function selectCursorColor(color) {
+            if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) return;
+            gameState.cursorColor = color.toLowerCase();
+            applyCursorSettings();
+            saveGameData();
+        }
+
+        function selectCursorSize(sizeValue) {
+            const size = Number(sizeValue);
+            if (!Number.isFinite(size)) return;
+            gameState.cursorSize = Math.max(12, Math.min(40, Math.round(size / 2) * 2));
+            applyCursorSettings();
+            saveGameData();
+        }
         function applySiteTheme(themeId) {
             const theme = SITE_THEMES.find(item => item.id === themeId) || SITE_THEMES.find(item => item.id === 'bleu');
             const root = document.documentElement;
