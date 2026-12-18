@@ -443,6 +443,10 @@
         let pageReturnScreenId = null;
         let pendingScreenExit = null;
         let themeTransitionTimer = null;
+        let lastCursorPointerPosition = null;
+        let cursorRefreshElement = null;
+        let cursorRefreshOriginalValue = '';
+        let cursorRefreshOriginalPriority = '';
 
         let currentMode = 'classic';
         const storedGridZoomStep = Number.parseInt(readStorage(STORAGE_KEYS.gridZoom) ?? '', 10);
@@ -628,6 +632,13 @@
             initSiteButtonKeyboardActivation();
             initBoardInteractions();
             init3DBoardInteractions();
+            const rememberCursorPointer = event => {
+                if (event.pointerType !== 'mouse') return;
+                releaseForcedCursorRefresh();
+                lastCursorPointerPosition = { x: event.clientX, y: event.clientY };
+            };
+            document.addEventListener('pointermove', rememberCursorPointer, { capture: true, passive: true });
+            document.addEventListener('pointerdown', rememberCursorPointer, { capture: true, passive: true });
             const cursorSettings = document.querySelector('.appearance-cursor-settings');
             cursorSettings?.addEventListener('click', event => {
                 const button = event.target instanceof Element ? event.target.closest('[data-cursor-mode], [data-cursor-color]') : null;
@@ -3806,10 +3817,10 @@
             if (!SITE_THEMES.some(theme => theme.id === gameState.themeId)) gameState.themeId = legacyThemeByColor[legacyColor] || 'bleu';
             if (!SURFACE_THEMES.some(theme => theme.id === gameState.surfaceThemeId)) gameState.surfaceThemeId = 'bleu';
             if (!GRID_THEMES.some(theme => theme.id === gameState.gridThemeId)) gameState.gridThemeId = 'bleu';
-            if (!['default', 'arrow', 'crosshair', 'dot'].includes(gameState.cursorMode)) gameState.cursorMode = 'default';
+            if (!['default', 'arrow', 'crosshair', 'dot', 'bomb', 'star', 'diamond'].includes(gameState.cursorMode)) gameState.cursorMode = 'default';
             if (typeof gameState.cursorColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(gameState.cursorColor)) gameState.cursorColor = '#48c7d9';
             const cursorSize = Number(gameState.cursorSize);
-            gameState.cursorSize = Number.isFinite(cursorSize) ? Math.max(12, Math.min(40, Math.round(cursorSize / 2) * 2)) : 20;
+            gameState.cursorSize = Number.isFinite(cursorSize) && cursorSize > 0 ? Math.max(12, Math.min(40, Math.round(cursorSize / 2) * 2)) : 20;
             delete gameState.coins;
             delete gameState.cosmetics;
             delete gameState.unlockedCosmetics;
@@ -3820,13 +3831,42 @@
 
         function createCursorImage(mode, color, size) {
             const arrowPath = 'M5 2 L5 24 L11 18 L15 29 L20 27 L16 16 L25 15 Z';
-            const artwork = mode === 'arrow'
-                ? `<path d="${arrowPath}" fill="${color}" stroke="#f8fafc" stroke-width="5" stroke-linejoin="round"/><path d="${arrowPath}" fill="${color}" stroke="#111820" stroke-width="2.2" stroke-linejoin="round"/>`
-                : mode === 'dot'
-                    ? `<circle cx="16" cy="16" r="8" fill="#f8fafc"/><circle cx="16" cy="16" r="6" fill="#111820"/><circle cx="16" cy="16" r="4" fill="${color}"/>`
-                    : `<g fill="none" stroke-linecap="round"><path d="M16 2v9m0 10v9M2 16h9m10 0h9" stroke="#f8fafc" stroke-width="5"/><circle cx="16" cy="16" r="3" stroke="#f8fafc" stroke-width="5"/><path d="M16 2v9m0 10v9M2 16h9m10 0h9" stroke="#111820" stroke-width="3"/><circle cx="16" cy="16" r="3" stroke="#111820" stroke-width="3"/><path d="M16 2v9m0 10v9M2 16h9m10 0h9" stroke="${color}" stroke-width="1.5"/><circle cx="16" cy="16" r="3" stroke="${color}" stroke-width="1.5"/><circle cx="16" cy="16" r="1" fill="${color}" stroke="none"/></g>`;
+            const starPath = 'M16 2L19.7 10.9L29.3 11.6L22 18L24.2 27.3L16 22.2L7.8 27.3L10 18L2.7 11.6L12.3 10.9Z';
+            const artworkByMode = {
+                arrow: `<path d="${arrowPath}" fill="${color}" stroke="#111820" stroke-width="2.4" stroke-linejoin="round"/>`,
+                dot: `<circle cx="16" cy="16" r="6" fill="${color}" stroke="#111820" stroke-width="3"/>`,
+                crosshair: `<g fill="none" stroke-linecap="round"><path d="M16 2v9m0 10v9M2 16h9m10 0h9" stroke="#111820" stroke-width="3.5"/><path d="M16 2v9m0 10v9M2 16h9m10 0h9" stroke="${color}" stroke-width="1.5"/><circle cx="16" cy="16" r="3" stroke="#111820" stroke-width="3.5"/><circle cx="16" cy="16" r="3" stroke="${color}" stroke-width="1.5"/><circle cx="16" cy="16" r="1" fill="${color}" stroke="none"/></g>`,
+                bomb: `<g stroke-linecap="round" stroke-linejoin="round"><path d="M17 10c0-4 3-6 7-6" fill="none" stroke="#111820" stroke-width="3"/><path d="M23 5l4-3" fill="none" stroke="${color}" stroke-width="2.5"/><circle cx="15" cy="19" r="9" fill="${color}" stroke="#111820" stroke-width="3"/></g>`,
+                star: `<path d="${starPath}" fill="${color}" stroke="#111820" stroke-width="2.2" stroke-linejoin="round"/>`,
+                diamond: `<path d="M16 2L29 12L16 30L3 12Z" fill="${color}" stroke="#111820" stroke-width="2.2" stroke-linejoin="round"/><path d="M3 12h26M10 12l6 18m6-18l-6 18" fill="none" stroke="#111820" stroke-width="1.2" stroke-linejoin="round"/>`
+            };
+            const artwork = artworkByMode[mode] || artworkByMode.arrow;
             const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 32 32">${artwork}</svg>`;
             return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        }
+        function releaseForcedCursorRefresh() {
+            if (!cursorRefreshElement) return;
+            if (cursorRefreshOriginalValue) {
+                cursorRefreshElement.style.setProperty('cursor', cursorRefreshOriginalValue, cursorRefreshOriginalPriority);
+            } else {
+                cursorRefreshElement.style.removeProperty('cursor');
+            }
+            cursorRefreshElement = null;
+            cursorRefreshOriginalValue = '';
+            cursorRefreshOriginalPriority = '';
+        }
+
+        function forceCursorRefresh() {
+            if (!lastCursorPointerPosition) return;
+            const target = document.elementFromPoint(lastCursorPointerPosition.x, lastCursorPointerPosition.y);
+            if (!target?.style) return;
+            releaseForcedCursorRefresh();
+            const cursorValue = getComputedStyle(target).cursor;
+            if (!cursorValue || cursorValue === 'auto') return;
+            cursorRefreshOriginalValue = target.style.getPropertyValue('cursor');
+            cursorRefreshOriginalPriority = target.style.getPropertyPriority('cursor');
+            target.style.setProperty('cursor', cursorValue, 'important');
+            cursorRefreshElement = target;
         }
 
         function applyCursorSettings() {
@@ -3845,6 +3885,7 @@
                 root.style.setProperty('--app-custom-cursor', `url("${image}") ${hotspot}, ${fallback}`);
             }
             renderCursorSettings();
+            forceCursorRefresh();
         }
 
         function renderCursorSettings() {
@@ -3853,13 +3894,15 @@
                 button.setAttribute('aria-pressed', String(selected));
                 button.classList.toggle('is-selected', selected);
             });
-            document.querySelectorAll('[data-cursor-color]').forEach(button => {
+            const colorButtons = [...document.querySelectorAll('[data-cursor-color]')];
+            const colorIsPreset = colorButtons.some(button => button.dataset.cursorColor.toLowerCase() === gameState.cursorColor.toLowerCase());
+            colorButtons.forEach(button => {
                 const selected = button.dataset.cursorColor.toLowerCase() === gameState.cursorColor.toLowerCase();
                 button.setAttribute('aria-pressed', String(selected));
                 button.classList.toggle('is-selected', selected);
             });
             const colorsDisabled = gameState.cursorMode === 'default';
-            document.querySelectorAll('[data-cursor-color]').forEach(button => { button.disabled = colorsDisabled; });
+            colorButtons.forEach(button => { button.disabled = colorsDisabled; });
             const colorGroup = document.getElementById('cursorColorGroup');
             if (colorGroup) {
                 colorGroup.classList.toggle('is-disabled', colorsDisabled);
@@ -3870,6 +3913,15 @@
                 colorInput.disabled = colorsDisabled;
                 if (colorInput.value.toLowerCase() !== gameState.cursorColor.toLowerCase()) colorInput.value = gameState.cursorColor;
             }
+            const customColorCard = document.getElementById('cursorCustomColorCard');
+            if (customColorCard) {
+                customColorCard.classList.toggle('is-selected', !colorIsPreset);
+                const colorNumber = Number.parseInt(gameState.cursorColor.slice(1), 16);
+                customColorCard.style.setProperty('--swatch-rgb', (colorNumber >> 16) + ', ' + ((colorNumber >> 8) & 255) + ', ' + (colorNumber & 255));
+            }
+            const customSwatch = document.getElementById('cursorCustomSwatch');
+            customSwatch?.style.setProperty('--cursor-swatch', gameState.cursorColor);
+            document.getElementById('cursorCustomColorIcon')?.style.setProperty('color', gameState.cursorColor, 'important');
             const sizeSlider = document.getElementById('cursorSizeRange');
             const sizeOutput = document.getElementById('cursorSizeValue');
             if (sizeSlider) {
@@ -3879,9 +3931,8 @@
             }
             if (sizeOutput) sizeOutput.textContent = String(gameState.cursorSize) + ' px';
         }
-
         function selectCursorMode(mode) {
-            if (!['default', 'arrow', 'crosshair', 'dot'].includes(mode)) return;
+            if (!['default', 'arrow', 'crosshair', 'dot', 'bomb', 'star', 'diamond'].includes(mode)) return;
             gameState.cursorMode = mode;
             applyCursorSettings();
             saveGameData();
