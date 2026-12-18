@@ -198,12 +198,8 @@
 
             <section id="leaderboardPanel" class="hidden lg:flex flex-1 max-w-lg cyber-panel p-7 rounded-2xl flex-col border-l-4 border-l-cyan-400 relative overflow-hidden min-h-[420px]" aria-labelledby="leaderboardTitle">
                 <div class="absolute -right-12 -top-12 w-48 h-48 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none"></div>
-                <div class="relative z-10 flex items-center justify-between gap-3 mb-5">
-                    <span class="px-3 py-1.5 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-[10px] font-bold text-cyan-400">30 × 16</span>
-                    <span class="text-[10px] font-bold tracking-widest text-slate-400"><i class="fa-solid fa-globe" aria-hidden="true"></i> MONDIAL</span>
-                </div>
-                <h3 id="leaderboardTitle" class="relative z-10 font-orbitron font-black text-3xl text-white mb-1">TOP MONDIAL</h3>
-                <p class="relative z-10 mb-4 text-[11px] text-slate-400">Meilleurs temps en Démineur Top · 99 mines</p>
+                <h3 id="leaderboardTitle" class="relative z-10 font-orbitron font-black text-3xl text-white mb-1">TOP MONDIAL <i class="fa-solid fa-globe ml-2 align-middle text-lg text-cyan-400" aria-hidden="true"></i></h3>
+                <p class="relative z-10 mb-4 text-[11px] text-slate-400">30 × 16 · Démineur Top · 99 mines</p>
                 <div class="relative z-10 flex flex-1 flex-col gap-3">
                     <ol id="leaderboardEntries" class="world-leaderboard-list" aria-label="Les cinq meilleurs temps mondiaux">
                         <li class="world-leaderboard-empty">Chargement du classement…</li>
@@ -416,11 +412,12 @@
                 </div>
             </section>
 
-            <section class="appearance-settings cyber-panel" aria-label="Réglages des couleurs">
-                <div class="theme-tabs" role="group" aria-label="Catégories de couleurs">
+            <section class="appearance-settings cyber-panel" aria-label="Réglages de l'apparence">
+                <div class="theme-tabs" role="group" aria-label="Catégories d'apparence">
                     <button type="button" class="theme-tab is-active" data-theme-category="background" aria-pressed="true">Fond</button>
                     <button type="button" class="theme-tab" data-theme-category="blocks" aria-pressed="false">Blocs</button>
                     <button type="button" class="theme-tab" data-theme-category="grid" aria-pressed="false">Grille</button>
+                    <button type="button" class="theme-tab" data-theme-category="skin" aria-pressed="false">Thème</button>
                 </div>
                 <div id="shopThemeList" class="theme-options" role="group" aria-label="Choix de couleur"></div>
             </section>

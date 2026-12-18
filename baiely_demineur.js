@@ -98,6 +98,33 @@
             ...(color.neutral === 'dark' ? { tileInk: '#f1f3f6' } : color.neutral === 'light' ? { tileInk: '#263342' } : {})
         }));
 
+        const GRID_SKINS = [
+            { id: 'none', name: 'Aucun', mask: '' },
+            { id: 'crocodile', name: 'Crocodile', mask: 'url(assets/grid-skins/crocodile.svg)' },
+            { id: 'scales', name: 'Écailles', mask: 'url(assets/grid-skins/scales.svg)' },
+            { id: 'carbon', name: 'Carbone', mask: 'url(assets/grid-skins/carbon.svg)' },
+            { id: 'hexagone', name: 'Hexagone', mask: 'url(assets/grid-skins/hexagone.svg)' },
+            { id: 'bois', name: 'Bois', mask: 'url(assets/grid-skins/bois.svg)' },
+            { id: 'marbre', name: 'Marbre', mask: 'url(assets/grid-skins/marbre.svg)' },
+            { id: 'pierre', name: 'Pierre', mask: 'url(assets/grid-skins/pierre.svg)' },
+            { id: 'lave', name: 'Lave', mask: 'url(assets/grid-skins/lave.svg)' },
+            { id: 'givre', name: 'Givre', mask: 'url(assets/grid-skins/givre.svg)' },
+            { id: 'circuit', name: 'Circuit', mask: 'url(assets/grid-skins/circuit.svg)' },
+            { id: 'galaxie', name: 'Galaxie', mask: 'url(assets/grid-skins/galaxie.svg)' },
+            { id: 'camouflage', name: 'Camouflage', mask: 'url(assets/grid-skins/camouflage.svg)' },
+            { id: 'papier', name: 'Papier froissé', mask: 'url(assets/grid-skins/papier.svg)' },
+            { id: 'topographie', name: 'Topographie', mask: 'url(assets/grid-skins/topographie.svg)' },
+            { id: 'pixel', name: 'Pixel art', mask: 'url(assets/grid-skins/pixel.svg)' },
+            { id: 'runes', name: 'Runes', mask: 'url(assets/grid-skins/runes.svg)' },
+            { id: 'labyrinthe', name: 'Labyrinthe', mask: 'url(assets/grid-skins/labyrinthe.svg)' },
+            { id: 'potions', name: 'Potions', mask: 'url(assets/grid-skins/potions.svg)' },
+            { id: 'planetes', name: 'Planètes', mask: 'url(assets/grid-skins/planetes.svg)' },
+            { id: 'glitch', name: 'Glitch', mask: 'url(assets/grid-skins/glitch.svg)' },
+            { id: 'slime', name: 'Slime', mask: 'url(assets/grid-skins/slime.svg)' },
+            { id: 'portail', name: 'Portail', mask: 'url(assets/grid-skins/portail.svg)' },
+            { id: 'boss', name: 'Boss final', mask: 'url(assets/grid-skins/boss.svg)' },
+            { id: 'xp', name: 'XP', mask: 'url(assets/grid-skins/xp.svg)' }
+        ];
         const STORAGE_KEYS = {
             game: 'baiely_mines_aaa_v1',
             classicDifficulty: 'baiely_classic_difficulty_v1',
@@ -231,25 +258,23 @@
             const list = document.getElementById('leaderboardEntries');
             if (!list) return;
             list.replaceChildren();
-            if (!entries.length) {
-                const empty = document.createElement('li');
-                empty.className = 'world-leaderboard-empty';
-                empty.textContent = getWorldLeaderboardConfig()
-                    ? 'Aucun temps enregistré pour le moment.'
-                    : 'Classement mondial à configurer.';
-                list.append(empty);
-                return;
-            }
             let previousTime = null;
             let previousPlace = 0;
             entries.forEach((entry, index) => {
                 const row = document.createElement('li');
-                row.className = `world-leaderboard-row${entry.username === gameState.username ? ' is-you' : ''}`;
+                const podiumClass = index < 3 ? ` world-leaderboard-row--podium-${index + 1}` : '';
+                row.className = `world-leaderboard-row${podiumClass}${entry.username === gameState.username ? ' is-you' : ''}`;
                 const place = document.createElement('span');
                 place.className = 'world-leaderboard-place';
                 const timeMs = Number(entry.time_ms);
                 const currentPlace = timeMs === previousTime ? previousPlace : index + 1;
                 place.textContent = String(currentPlace).padStart(2, '0');
+                if (index < 3) {
+                    const medal = document.createElement('i');
+                    medal.className = 'fa-solid fa-medal world-leaderboard-medal';
+                    medal.setAttribute('aria-hidden', 'true');
+                    place.prepend(medal);
+                }
                 previousTime = timeMs;
                 previousPlace = currentPlace;
                 const username = document.createElement('strong');
@@ -261,6 +286,33 @@
                 row.append(place, username, time);
                 list.append(row);
             });
+            for (let index = entries.length; index < 3; index++) {
+                const row = document.createElement('li');
+                row.className = `world-leaderboard-row world-leaderboard-row--podium-${index + 1} is-empty`;
+                const place = document.createElement('span');
+                place.className = 'world-leaderboard-place';
+                place.textContent = String(index + 1).padStart(2, '0');
+                const medal = document.createElement('i');
+                medal.className = 'fa-solid fa-medal world-leaderboard-medal';
+                medal.setAttribute('aria-hidden', 'true');
+                place.prepend(medal);
+                const username = document.createElement('strong');
+                username.className = 'world-leaderboard-name';
+                username.textContent = 'Libre';
+                const time = document.createElement('span');
+                time.className = 'world-leaderboard-time';
+                time.textContent = '—';
+                row.append(place, username, time);
+                list.append(row);
+            }
+            if (!entries.length) {
+                const empty = document.createElement('li');
+                empty.className = 'world-leaderboard-empty';
+                empty.textContent = getWorldLeaderboardConfig()
+                    ? 'Aucun temps enregistré pour le moment.'
+                    : 'Classement mondial à configurer.';
+                list.append(empty);
+            }
         }
 
         async function refreshWorldLeaderboard() {
@@ -291,7 +343,7 @@
                 } else {
                     document.getElementById('leaderboardPlayerRank').textContent = 'Joue en Démineur Top pour apparaître dans le classement.';
                 }
-                setWorldLeaderboardStatus(`${entries?.length || 0} meilleur${entries?.length === 1 ? '' : 's'} temps mondiaux affichés.`, 'ready');
+                setWorldLeaderboardStatus('', 'ready');
             } catch (error) {
                 setWorldLeaderboardStatus('Classement momentanément indisponible. Réessaie plus tard.', 'error');
             }
@@ -431,6 +483,7 @@
                 themeId: 'bleu',
                 surfaceThemeId: 'bleu',
                 gridThemeId: 'bleu',
+                gridSkinId: 'none',
                 cursorMode: 'default',
                 cursorColor: '#48c7d9',
                 cursorSize: 20,
@@ -2171,6 +2224,7 @@
                         cellEl.id = `cell-${r}-${c}`;
                         cellEl.dataset.row = String(r);
                         cellEl.dataset.col = String(c);
+                        setGridSkinOffset(cellEl, r, c);
                         cellEl.className = 'tile tile-hidden';
                         cellEl.tabIndex = cellEl.id === rovingCellId ? 0 : -1;
                         fragment.appendChild(cellEl);
@@ -3817,6 +3871,7 @@
             if (!SITE_THEMES.some(theme => theme.id === gameState.themeId)) gameState.themeId = legacyThemeByColor[legacyColor] || 'bleu';
             if (!SURFACE_THEMES.some(theme => theme.id === gameState.surfaceThemeId)) gameState.surfaceThemeId = 'bleu';
             if (!GRID_THEMES.some(theme => theme.id === gameState.gridThemeId)) gameState.gridThemeId = 'bleu';
+            if (!GRID_SKINS.some(skin => skin.id === gameState.gridSkinId)) gameState.gridSkinId = 'none';
             if (!['default', 'arrow', 'crosshair', 'dot', 'bomb', 'star', 'diamond'].includes(gameState.cursorMode)) gameState.cursorMode = 'default';
             if (typeof gameState.cursorColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(gameState.cursorColor)) gameState.cursorColor = '#48c7d9';
             const cursorSize = Number(gameState.cursorSize);
@@ -3996,8 +4051,27 @@
             root.style.setProperty('--board-border', 'rgba(' + theme.edgeRgb + ', .38)');
             root.style.setProperty('--tile-outline', 'rgba(' + theme.edgeRgb + ', .2)');
             document.body.dataset.gridTheme = theme.id;
+            applyGridSkin(gameState.gridSkinId);
         }
 
+        function setGridSkinOffset(element, row, col) {
+            const seed = (Math.imul(row + 1, 73856093) ^ Math.imul(col + 1, 19349663)) >>> 0;
+            const offsetX = seed % 145;
+            const offsetY = (Math.imul(seed ^ (seed >>> 13), 1274126177) >>> 0) % 145;
+            element.style.setProperty('--grid-skin-offset-x', `-${offsetX}px`);
+            element.style.setProperty('--grid-skin-offset-y', `-${offsetY}px`);
+        }
+
+        function applyGridSkin(skinId) {
+            const skin = GRID_SKINS.find(item => item.id === skinId) || GRID_SKINS[0];
+            const root = document.documentElement;
+            if (skin.mask) root.style.setProperty('--grid-skin-mask', skin.mask);
+            else root.style.removeProperty('--grid-skin-mask');
+            document.body.dataset.gridSkin = skin.id;
+            document.querySelectorAll('.preview-tile').forEach((tile, index) => {
+                setGridSkinOffset(tile, Math.floor(index / 5), index % 5);
+            });
+        }
         function renderShop() {
             const list = document.getElementById('shopThemeList');
             if (!list) return;
@@ -4012,7 +4086,11 @@
                 },
                 grid: {
                     items: GRID_THEMES, stateKey: 'gridThemeId', label: 'Grille',
-                    swatch: theme => '--swatch:' + theme.tileStart + ';--swatch-rgb:' + theme.edgeRgb + ';--swatch-page:' + theme.board
+                    swatch: theme => '--swatch:' + theme.tileStart + ';--swatch-rgb:' + theme.edgeRgb + ';--swatch-page:' + theme.board,
+                },
+                skin: {
+                    items: GRID_SKINS, stateKey: 'gridSkinId', label: 'Thème', type: 'skin',
+                    swatch: skin => '--swatch:var(--grid-tile-start);--swatch-rgb:var(--grid-accent-rgb);--swatch-page:var(--grid-tile-end)' + (skin.mask ? ';--skin-preview-mask:' + skin.mask : '')
                 }
             };
             const category = categories[activeShopCategory] || categories.background;
@@ -4025,11 +4103,11 @@
                     renderShop();
                 };
             });
-            list.setAttribute('aria-label', 'Choix de couleur : ' + category.label);
+            list.setAttribute('aria-label', (category.type === 'skin' ? 'Choix de thème : ' : 'Choix de couleur : ') + category.label);
             list.innerHTML = category.items.map(theme => {
                 const selected = gameState[category.stateKey] === theme.id;
                 return '<button type="button" class="theme-option' + (selected ? ' is-selected' : '') + '" data-theme-id="' + theme.id + '" aria-pressed="' + selected + '">' +
-                    '<span class="theme-option-swatch" style="' + category.swatch(theme) + '"></span>' +
+                    '<span class="theme-option-swatch' + (category.type === 'skin' ? ' theme-option-swatch--skin' + (theme.mask ? '' : ' theme-option-swatch--skin-empty') : '') + '" style="' + category.swatch(theme) + '"></span>' +
                     '<span class="theme-option-copy"><strong>' + theme.name + '</strong></span>' +
                     '<span class="theme-option-check" aria-hidden="true"><i class="fa-solid fa-check"></i></span></button>';
             }).join('');
@@ -4042,7 +4120,8 @@
             const categorySettings = {
                 background: { items: SITE_THEMES, stateKey: 'themeId', apply: applySiteTheme },
                 blocks: { items: SURFACE_THEMES, stateKey: 'surfaceThemeId', apply: applySurfaceTheme },
-                grid: { items: GRID_THEMES, stateKey: 'gridThemeId', apply: applyGridTheme }
+                grid: { items: GRID_THEMES, stateKey: 'gridThemeId', apply: applyGridTheme },
+                skin: { items: GRID_SKINS, stateKey: 'gridSkinId', apply: applyGridSkin }
             }[category];
             if (!categorySettings || !categorySettings.items.some(theme => theme.id === themeId)) return;
             gameState[categorySettings.stateKey] = themeId;
